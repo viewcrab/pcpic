@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-app: var(--bg-app);
+  --color-sidebar: var(--bg-sidebar);
+  --color-panel: var(--bg-panel);
+  --color-card: var(--bg-card);
+  --color-hover: var(--bg-hover);
+  --color-line: var(--border);
+  --color-t1: var(--text-1);
+  --color-t2: var(--text-2);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-gold: var(--gold);
+  --font-sans: Inter, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+}
+
+:root {
+  --bg-app: #0b1018;
+  --bg-sidebar: #0d121b;
+  --bg-panel: #0e131d;
+  --bg-card: #151c28;
+  --bg-hover: #1a2331;
+  --border: #1e2838;
+  --text-1: #e8edf5;
+  --text-2: #8a94a6;
+  --accent: #2e7cff;
+  --accent-soft: rgba(46, 124, 255, 0.14);
+  --gold: #e5b567;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg-app);
+  color: var(--text-1);
+  font-family: Inter, "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+input,
+textarea,
+button {
+  font-family: inherit;
+}
+
+::selection {
+  background: rgba(46, 124, 255, 0.35);
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #263041;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #33415a;
+  background-clip: content-box;
+  border: 2px solid transparent;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+input[type="range"] {
+  accent-color: var(--accent);
+}
+
+input[type="checkbox"] {
+  accent-color: var(--accent);
+}
+
+@layer utilities {
+  .drag {
+    -webkit-app-region: drag;
+  }
+  .no-drag {
+    -webkit-app-region: no-drag;
+  }
+}

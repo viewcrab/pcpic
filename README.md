@@ -1,0 +1,49 @@
+# PicVault
+
+本地 AI 图片管理系统：Electron + React + TypeScript，向量检索使用嵌入式 LanceDB，图片描述走 OpenAI 兼容的视觉模型，全程不依赖 Python，也不依赖 Docker。
+
+## 开发
+
+```bash
+npm install
+npm run dev        # 启动 Electron 开发窗口
+npm run build      # 构建 main / preload / renderer
+npm run dist       # 打包 Windows 安装包（electron-builder）
+```
+
+## 向量库
+
+LanceDB 以嵌入式方式运行，无需启动任何服务。首次索引时会自动在用户数据目录下创建：
+
+```
+%APPDATA%\picvault\lancedb\
+  image_captions.lance   # 描述文本向量（384 维）
+  image_vectors.lance    # CLIP 图片向量（512 维）
+```
+
+向量模型（MiniLM / CLIP）首次使用时从 hf-mirror 下载到 `%APPDATA%\picvault\models\`，之后可离线运行。
+
+需要批量补建索引时可以用无窗口模式（Git Bash）：
+
+```bash
+PICVAULT_HEADLESS_INDEX=1 ./node_modules/electron/dist/electron.exe .
+```
+
+## 目录
+
+```
+src/main/          主进程（窗口、IPC、后续的数据与 RAG 服务）
+src/preload/       contextBridge 暴露的 typed API
+src/renderer/      React 界面（侧栏 / 图墙 / 设置面板）
+```
+
+## 当前进度
+
+- [x] 阶段 0：Electron + Vite + React + Tailwind 骨架，无边框窗口，原生窗口控制
+- [x] 阶段 1：整体 UI（侧栏、顶栏、瀑布流/网格/列表、设置面板 6 个标签页）
+- [x] 阶段 2：设置持久化 + API Key 用 safeStorage 加密存储
+- [x] 阶段 3：图片导入（sha256 去重、缩略图、自定义协议）、SQLite 元数据、图墙、收藏、查看器
+- [x] 阶段 4：RAG 服务移植（LanceDB 表、MiniLM/CLIP ONNX 向量、文字搜图/以图搜图、补建索引）
+- [x] 阶段 5：AI 描述流水线（OpenAI 兼容视觉模型、失败可重试、导入后自动触发）
+- [x] 阶段 6：人脸库（右侧面板录入姓名/描述，face-api + tfjs WASM，本地识别），生成描述时自动带上已录入人物姓名
+

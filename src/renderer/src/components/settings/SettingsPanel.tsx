@@ -1,0 +1,551 @@
+import { useState } from 'react'
+import { ChevronLeft, Database, RefreshCw, Sparkles } from 'lucide-react'
+import type { AppSettings } from '@shared/settings'
+import { cn } from '@renderer/lib/cn'
+import { useUi, type SettingsTab } from '@renderer/store/ui'
+import { useSettings } from '@renderer/store/settings'
+import {
+  Kbd,
+  PathRow,
+  ProgressBar,
+  Section,
+  SecretInput,
+  Segmented,
+  SettingRow,
+  Slider,
+  StatusDot,
+  Toggle,
+  btnDangerSm,
+  btnGhost,
+  btnGhostSm,
+  btnPrimary,
+  inputClass
+} from './controls'
+
+const TABS: { key: SettingsTab; label: string }[] = [
+  { key: 'general', label: '常规' },
+  { key: 'ai', label: 'AI 与模型' },
+  { key: 'import', label: '导入与导出' },
+  { key: 'privacy', label: '隐私与安全' },
+  { key: 'shortcuts', label: '快捷键' },
+  { key: 'about', label: '关于' }
+]
+
+type Update = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void
+
+function NumberField({
+  value,
+  onChange,
+  step = 0.01
+}: {
+  value: number
+  onChange: (value: number) => void
+  step?: number
+}) {
+  return (
+    <input
+      type="number"
+      step={step}
+      value={value}
+      onChange={(event) => onChange(Number(event.target.value))}
+      className="h-8 w-[66px] rounded-lg border border-line bg-card px-2 text-[12px] tabular-nums text-t1 outline-none focus:border-accent/60"
+    />
+  )
+}
+
+function TextField({
+  value,
+  onChange,
+  width = 'w-[250px]',
+  placeholder
+}: {
+  value: string
+  onChange: (value: string) => void
+  width?: string
+  placeholder?: string
+}) {
+  return (
+    <input
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder={placeholder}
+      className={cn(inputClass, width)}
+    />
+  )
+}
+
+/* ------------------------------- 常规 ------------------------------- */
+
+function GeneralTab({ s, update, toast }: TabProps) {
+  return (
+    <>
+      <Section title="外观与显示">
+        <SettingRow title="深色模式" desc="应用深色主题以保护眼睛">
+          <Toggle checked={s.darkMode} onChange={(v) => update('darkMode', v)} />
+        </SettingRow>
+        <SettingRow title="缩略图质量" desc="调整图片预览的清晰度">
+          <Segmented
+            value={s.thumbQuality}
+            options={[
+              { value: 'low', label: '低' },
+              { value: 'mid', label: '中' },
+              { value: 'high', label: '高' }
+            ]}
+            onChange={(v) => update('thumbQuality', v)}
+          />
+        </SettingRow>
+        <SettingRow title="界面缩放" desc="调整界面元素的整体大小">
+          <Slider
+            value={s.zoom}
+            min={80}
+            max={125}
+            step={5}
+            suffix="%"
+            onChange={(v) => update('zoom', v)}
+          />
+        </SettingRow>
+      </Section>
+
+      <Section title="存储与缓存">
+        <SettingRow title="本地缓存路径" desc="系统临时文件的存储位置" align="start">
+          <PathRow value={s.cachePath} onAction={() => toast('目录选择将在存储阶段接入')} />
+        </SettingRow>
+        <SettingRow title="自动清理缩略图缓存" desc="在启动时删除过期的缓存文件">
+          <Toggle checked={s.autoCleanCache} onChange={(v) => update('autoCleanCache', v)} />
+        </SettingRow>
+        <SettingRow title="当前缓存占用">
+          <ProgressBar value={s.cacheUsed} max={s.cacheLimit} />
+        </SettingRow>
+      </Section>
+    </>
+  )
+}
+
+/* ----------------------------- AI 与模型 ----------------------------- */
+
+function AiTab({ s, update, toast }: TabProps) {
+  const hasApiKey = useSettings((state) => state.hasApiKey)
+  const [apiStatus, setApiStatus] = useState<'idle' | 'testing' | 'ok' | 'error'>('idle')
+  const [apiMessage, setApiMessage] = useState('')
+
+  const testApi = async () => {
+    setApiStatus('testing')
+    setApiMessage('')
+    try {
+      if (!window.api?.testLlm) throw new Error('仅桌面环境可用')
+      const result = await window.api.testLlm(s.baseUrl, s.apiKey, !s.apiKey && hasApiKey)
+      setApiStatus(result.ok ? 'ok' : 'error')
+      setApiMessage(result.message)
+    } catch (error) {
+      setApiStatus('error')
+      setApiMessage(`测试失败：${(error as Error).message}`)
+    }
+  }
+
+  return (
+    <>
+      <Section title="模型服务（OpenAI 兼容）">
+        <SettingRow title="服务地址" desc="Base URL，例如 https://api.deepseek.com/v1" align="start">
+          <TextField value={s.baseUrl} onChange={(v) => update('baseUrl', v)} />
+        </SettingRow>
+        <SettingRow title="API Key" desc="使用系统安全存储加密，仅保存在本机" align="start">
+          <SecretInput
+            value={s.apiKey}
+            onChange={(v) => update('apiKey', v)}
+            placeholder={hasApiKey ? '已保存 · 留空则不修改' : 'sk-...'}
+          />
+        </SettingRow>
+        <SettingRow title="视觉模型" desc="用于生成一句话图片描述">
+          <TextField value={s.visionModel} onChange={(v) => update('visionModel', v)} />
+        </SettingRow>
+
+        <div className="py-2.5">
+          <div className="text-[13px] text-t1">描述 Prompt</div>
+          <div className="mt-0.5 text-[11.5px] text-t2">要求模型用一句话描述图片内容</div>
+          <textarea
+            value={s.captionPrompt}
+            onChange={(event) => update('captionPrompt', event.target.value)}
+            className={cn(inputClass, 'mt-2 h-[78px] w-full resize-none py-2 leading-relaxed')}
+          />
+        </div>
+
+        <SettingRow title="连接状态" desc="检测地址与密钥是否可用">
+          <div className="flex items-center gap-2.5">
+            <StatusDot
+              tone={
+                apiStatus === 'ok'
+                  ? 'ok'
+                  : apiStatus === 'error'
+                    ? 'error'
+                    : apiStatus === 'testing'
+                      ? 'warn'
+                      : 'idle'
+              }
+            />
+            <span className="max-w-[130px] truncate text-[12px] text-t2">
+              {apiStatus === 'testing'
+                ? '测试中…'
+                : apiStatus === 'ok'
+                  ? '已连接'
+                  : apiStatus === 'error'
+                    ? '连接失败'
+                    : '未测试'}
+            </span>
+            <button
+              onClick={testApi}
+              disabled={apiStatus === 'testing'}
+              className={btnGhostSm}
+            >
+              测试连接
+            </button>
+          </div>
+        </SettingRow>
+        {apiMessage && apiStatus !== 'idle' && (
+          <div
+            className={cn(
+              'pb-2 text-[11.5px] leading-relaxed',
+              apiStatus === 'ok' ? 'text-emerald-400' : 'text-[#F87171]'
+            )}
+          >
+            {apiMessage}
+          </div>
+        )}
+      </Section>
+
+      <Section title="向量与检索">
+        <SettingRow title="文本向量模型" desc="文字搜图 = 检索 AI 生成的描述">
+          <span className="text-[11.5px] text-t2">multilingual-MiniLM-L12-v2 · 384 维</span>
+        </SettingRow>
+        <SettingRow title="图片向量模型" desc="以图搜图（CLIP）">
+          <span className="text-[11.5px] text-t2">CLIP ViT-B/32 · 512 维</span>
+        </SettingRow>
+        <SettingRow title="文字搜图相似度" desc="最小相似度 / 归一化下界 / 上界">
+          <div className="flex items-center gap-1.5">
+            <NumberField value={s.textMin} onChange={(v) => update('textMin', v)} />
+            <NumberField value={s.textBaseline} onChange={(v) => update('textBaseline', v)} />
+            <NumberField value={s.textTop} onChange={(v) => update('textTop', v)} />
+          </div>
+        </SettingRow>
+        <SettingRow title="以图搜图相似度" desc="最小相似度 / 归一化基线">
+          <div className="flex items-center gap-1.5">
+            <NumberField value={s.imageMin} onChange={(v) => update('imageMin', v)} />
+            <NumberField value={s.imageBaseline} onChange={(v) => update('imageBaseline', v)} />
+          </div>
+        </SettingRow>
+        <div className="flex gap-2 py-2">
+          <button
+            className={cn(btnGhostSm, 'gap-1.5')}
+            onClick={async () => {
+              if (!window.api?.rebuildImageVectors) return
+              const result = await window.api.rebuildImageVectors()
+              if (!result.started) toast(`重建失败：${result.error ?? '向量库不可用'}`)
+              else if (result.total === 0) toast('没有图片需要重建')
+              else toast(`已开始重建 ${result.total} 张图片的向量`)
+            }}
+          >
+            <RefreshCw size={13} />
+            重建图片向量
+          </button>
+          <button
+            className={cn(btnGhostSm, 'gap-1.5')}
+            onClick={async () => {
+              if (!window.api?.captionPending) return
+              const result = await window.api.captionPending()
+              if (!result.started) toast('请先在「模型服务」中配置 API Key')
+              else if (result.total === 0) toast('没有待生成描述的图片')
+              else toast(`已开始生成 ${result.total} 张图片的描述`)
+            }}
+          >
+            <Sparkles size={13} />
+            重建描述
+          </button>
+        </div>
+      </Section>
+
+      <Section title="LanceDB 向量库">
+        <SettingRow title="存储方式" desc="嵌入式向量数据库，数据保存在本机，无需启动任何服务">
+          <div className="flex items-center gap-2">
+            <StatusDot tone="ok" />
+            <span className="text-[12px] text-t2">本地</span>
+          </div>
+        </SettingRow>
+        <SettingRow title="数据目录" desc="向量表与索引所在位置" align="start">
+          <PathRow
+            value={s.vectorDbPath}
+            actionLabel="更改路径"
+            onAction={() => toast('更换目录后需要在下方重建索引')}
+          />
+        </SettingRow>
+        <div className="flex gap-2 py-2">
+          <button
+            className={cn(btnGhostSm, 'gap-1.5')}
+            onClick={async () => {
+              if (!window.api?.indexVectors) return
+              const result = await window.api.indexVectors()
+              if (!result.started) toast(`索引失败：${result.error ?? '向量库不可用'}`)
+              else if (result.total === 0) toast('所有向量已是最新')
+              else toast(`已开始索引 ${result.total} 个向量`)
+            }}
+          >
+            <Database size={13} />
+            补建索引
+          </button>
+        </div>
+      </Section>
+
+      <Section title="人脸识别">
+        <SettingRow title="检测置信度" desc="低于该值的人脸将被忽略">
+          <NumberField value={s.faceDetThresh} onChange={(v) => update('faceDetThresh', v)} />
+        </SettingRow>
+        <SettingRow title="同一人距离阈值" desc="人脸特征欧氏距离，越小判定越严格">
+          <NumberField value={s.faceSimThresh} onChange={(v) => update('faceSimThresh', v)} />
+        </SettingRow>
+        <SettingRow title="模型状态" desc="InsightFace SCRFD + ArcFace（ONNX）">
+          <div className="flex items-center gap-2">
+            <StatusDot tone="warn" />
+            <span className="text-[12px] text-t2">未下载</span>
+            <button
+              className={btnGhostSm}
+              onClick={() => toast('模型下载将在人脸阶段接入')}
+            >
+              下载
+            </button>
+          </div>
+        </SettingRow>
+      </Section>
+    </>
+  )
+}
+
+/* ----------------------------- 导入与导出 ----------------------------- */
+
+function ImportTab({ s, update, toast }: TabProps) {
+  return (
+    <>
+      <Section title="导入">
+        <SettingRow title="默认导入文件夹" desc="新图片导入时的默认保存位置" align="start">
+          <PathRow value={s.importDir} actionLabel="浏览" onAction={() => toast('目录选择将在导入阶段接入')} />
+        </SettingRow>
+        <SettingRow title="导入时自动生成备份" desc="在修改原图前创建副本">
+          <Toggle checked={s.backupOnImport} onChange={(v) => update('backupOnImport', v)} />
+        </SettingRow>
+        <SettingRow title="导入并发数" desc="同时处理的图片数量">
+          <Segmented
+            value={s.concurrency}
+            options={[
+              { value: '1', label: '1' },
+              { value: '2', label: '2' },
+              { value: '4', label: '4' }
+            ]}
+            onChange={(v) => update('concurrency', v)}
+          />
+        </SettingRow>
+        <SettingRow title="自动生成一句话描述" desc="调用视觉模型，失败可稍后补跑">
+          <Toggle checked={s.autoCaption} onChange={(v) => update('autoCaption', v)} />
+        </SettingRow>
+        <SettingRow title="自动识别人脸" desc="检测并对齐人脸，存入本地向量库">
+          <Toggle checked={s.autoFace} onChange={(v) => update('autoFace', v)} />
+        </SettingRow>
+      </Section>
+
+      <Section title="导出">
+        <SettingRow title="图片清单" desc="导出 CSV，包含描述、标签与拍摄时间">
+          <button
+            className={btnGhostSm}
+            onClick={() => toast('导出将在数据层接入后可用')}
+          >
+            导出 CSV
+          </button>
+        </SettingRow>
+        <SettingRow title="元数据备份" desc="导出 JSON，用于迁移或恢复">
+          <button
+            className={btnGhostSm}
+            onClick={() => toast('导出将在数据层接入后可用')}
+          >
+            导出 JSON
+          </button>
+        </SettingRow>
+      </Section>
+    </>
+  )
+}
+
+/* ----------------------------- 隐私与安全 ----------------------------- */
+
+function PrivacyTab({ s, toast }: TabProps) {
+  return (
+    <>
+      <div className="rounded-xl border border-line bg-card/50 p-4 text-[12px] leading-relaxed text-t2">
+        人脸向量、图片描述与所有元数据只保存在本机。除生成图片描述时会把图片发送到你配置的模型服务外，
+        应用不会向任何第三方上传数据。
+      </div>
+
+      <Section title="数据管理">
+        <SettingRow title="人脸向量" desc="清空后需要重新识别，不影响图片本身">
+          <button className={btnDangerSm} onClick={() => toast('人脸数据为空')}>
+            清空人脸数据
+          </button>
+        </SettingRow>
+        <SettingRow title="打开数据目录" desc="图片、缩略图与数据库所在位置">
+          <button
+            className={btnGhostSm}
+            onClick={() => toast('阶段 3 接入')}
+          >
+            打开目录
+          </button>
+        </SettingRow>
+        <SettingRow title="清除缩略图缓存" desc={`当前占用 ${s.cacheUsed} GB`}>
+          <button
+            className={btnGhostSm}
+            onClick={() => toast('阶段 3 接入')}
+          >
+            清除缓存
+          </button>
+        </SettingRow>
+      </Section>
+    </>
+  )
+}
+
+/* -------------------------------- 快捷键 ------------------------------- */
+
+const SHORTCUTS = [
+  { label: '新建相册', keys: 'Ctrl + N' },
+  { label: '批量移动', keys: 'Ctrl + M' },
+  { label: '切换视图', keys: 'Ctrl + Tab' },
+  { label: '搜索', keys: 'Ctrl + K' },
+  { label: '预览大图', keys: 'Space' },
+  { label: '删除所选', keys: 'Delete' },
+  { label: '导入图片', keys: 'Ctrl + I' }
+]
+
+function ShortcutsTab() {
+  return (
+    <Section title="键盘快捷键">
+      {SHORTCUTS.map((item) => (
+        <div
+          key={item.label}
+          className="flex items-center justify-between border-b border-line/60 py-2.5 last:border-none"
+        >
+          <span className="text-[13px] text-t1">{item.label}</span>
+          <Kbd>{item.keys}</Kbd>
+        </div>
+      ))}
+    </Section>
+  )
+}
+
+/* --------------------------------- 关于 -------------------------------- */
+
+function AboutTab() {
+  return (
+    <div className="flex flex-col items-center pt-6 text-center">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#4a9bff] to-[#1f5fd1] text-white shadow-[0_8px_30px_rgba(46,124,255,.35)]">
+        <Sparkles size={26} />
+      </div>
+      <div className="mt-3 text-[17px] font-semibold text-t1">PicVault</div>
+      <div className="mt-1 text-[12px] text-t2">v0.1.0 · 本地 AI 图片管理</div>
+
+      <div className="mt-6 w-full space-y-0">
+        {[
+          ['向量检索', 'LanceDB 嵌入式 · 余弦相似度'],
+          ['图片描述', 'DeepSeek 视觉模型（OpenAI 兼容）'],
+          ['图片向量', 'CLIP ViT-B/32（ONNX）'],
+          ['人脸识别', 'InsightFace SCRFD + ArcFace（ONNX）'],
+          ['运行环境', 'Electron · Node.js · 无 Python 依赖']
+        ].map(([key, value]) => (
+          <div
+            key={key}
+            className="flex items-center justify-between border-b border-line/60 py-2.5 text-left last:border-none"
+          >
+            <span className="text-[12.5px] text-t2">{key}</span>
+            <span className="text-[12.5px] text-t1">{value}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-6 text-[11.5px] text-t2">MIT License · 数据仅保存在本机</div>
+    </div>
+  )
+}
+
+/* -------------------------------- 面板 -------------------------------- */
+
+interface TabProps {
+  s: AppSettings
+  update: Update
+  toast: (message: string) => void
+}
+
+export function SettingsPanel() {
+  const closeSettings = useUi((s) => s.closeSettings)
+  const tab = useUi((s) => s.settingsTab)
+  const setTab = useUi((s) => s.setSettingsTab)
+  const showToast = useUi((s) => s.showToast)
+
+  const settings = useSettings((s) => s.settings)
+  const update = useSettings((s) => s.update)
+  const persist = useSettings((s) => s.save)
+  const restoreDefaults = useSettings((s) => s.reset)
+
+  const reset = async () => {
+    await restoreDefaults()
+    showToast('已恢复默认设置')
+  }
+
+  const save = async () => {
+    await persist()
+    showToast('设置已保存到本机')
+  }
+
+  return (
+    <div className="absolute right-0 top-0 z-30 flex h-full w-[540px] max-w-[92%] flex-col border-l border-line bg-panel shadow-[-24px_0_60px_rgba(0,0,0,.45)]">
+      <div className="flex shrink-0 items-center justify-between px-6 pb-3 pt-6">
+        <h2 className="text-[22px] font-bold tracking-wide text-t1">设置</h2>
+        <button
+          onClick={closeSettings}
+          className="flex items-center gap-0.5 text-[12.5px] text-t2 transition-colors hover:text-t1"
+        >
+          <ChevronLeft size={15} />
+          完成
+        </button>
+      </div>
+
+      <div className="flex shrink-0 gap-5 border-b border-line px-6">
+        {TABS.map((item) => (
+          <button
+            key={item.key}
+            onClick={() => setTab(item.key)}
+            className={cn(
+              'relative pb-2.5 text-[13px] transition-colors',
+              tab === item.key ? 'text-t1' : 'text-t2 hover:text-t1'
+            )}
+          >
+            {item.label}
+            {tab === item.key && (
+              <span className="absolute bottom-0 left-0 h-[2px] w-full rounded-full bg-accent" />
+            )}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-4">
+        {tab === 'general' && <GeneralTab s={settings} update={update} toast={showToast} />}
+        {tab === 'ai' && <AiTab s={settings} update={update} toast={showToast} />}
+        {tab === 'import' && <ImportTab s={settings} update={update} toast={showToast} />}
+        {tab === 'privacy' && <PrivacyTab s={settings} update={update} toast={showToast} />}
+        {tab === 'shortcuts' && <ShortcutsTab />}
+        {tab === 'about' && <AboutTab />}
+      </div>
+
+      <div className="flex shrink-0 items-center justify-end gap-3 border-t border-line px-6 py-4">
+        <button onClick={reset} className={btnGhost}>
+          恢复默认设置
+        </button>
+        <button onClick={save} className={btnPrimary}>
+          保存更改
+        </button>
+      </div>
+    </div>
+  )
+}

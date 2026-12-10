@@ -1,0 +1,64 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { PicVaultApi } from '../shared/api'
+import type { AppSettings } from '../shared/settings'
+import type {
+  CaptionProgress,
+  ImportProgress,
+  VectorProgress
+} from '../shared/library'
+
+const api: PicVaultApi = {
+  platform: process.platform,
+  versions: {
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    node: process.versions.node
+  },
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: (patch: Partial<AppSettings>, apiKey?: string) =>
+    ipcRenderer.invoke('settings:save', patch, apiKey),
+  resetSettings: () => ipcRenderer.invoke('settings:reset'),
+  testLlm: (baseUrl, apiKey, useStored) =>
+    ipcRenderer.invoke('llm:test', { baseUrl, apiKey, useStored }),
+
+  listImages: (nav) => ipcRenderer.invoke('images:list', nav),
+  getCounts: () => ipcRenderer.invoke('images:counts'),
+  importImages: (mode) => ipcRenderer.invoke('images:import', mode),
+  importPaths: (paths) => ipcRenderer.invoke('images:import-paths', paths),
+  setFavorite: (id, favorite) => ipcRenderer.invoke('images:favorite', id, favorite),
+  deleteImages: (ids, mode) => ipcRenderer.invoke('images:delete', ids, mode),
+  onImportProgress: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: ImportProgress) =>
+      callback(progress)
+    ipcRenderer.on('images:import-progress', listener)
+    return () => ipcRenderer.removeListener('images:import-progress', listener)
+  },
+
+  captionPending: () => ipcRenderer.invoke('ai:caption-pending'),
+  onCaptionProgress: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: CaptionProgress) =>
+      callback(progress)
+    ipcRenderer.on('caption:progress', listener)
+    return () => ipcRenderer.removeListener('caption:progress', listener)
+  },
+
+  indexVectors: () => ipcRenderer.invoke('vectors:index-pending'),
+  rebuildImageVectors: () => ipcRenderer.invoke('vectors:rebuild-images'),
+  vectorStats: () => ipcRenderer.invoke('vectors:stats'),
+  searchText: (query) => ipcRenderer.invoke('search:text', query),
+  searchSimilarImage: (id) => ipcRenderer.invoke('search:image', id),
+  pickImageSearch: () => ipcRenderer.invoke('search:pick-image'),
+  searchByImageData: (data) => ipcRenderer.invoke('search:image-data', data),
+  onVectorProgress: (callback) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: VectorProgress) =>
+      callback(progress)
+    ipcRenderer.on('vectors:progress', listener)
+    return () => ipcRenderer.removeListener('vectors:progress', listener)
+  },
+
+  listPersons: () => ipcRenderer.invoke('persons:list'),
+  enrollPerson: (input) => ipcRenderer.invoke('persons:enroll', input),
+  deletePerson: (id) => ipcRenderer.invoke('persons:delete', id)
+}
+
+contextBridge.exposeInMainWorld('api', api)
