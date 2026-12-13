@@ -21,6 +21,9 @@ interface UiState {
   selected: string[]
   toast: string | null
   viewerId: string | null
+  albumCreateTick: number
+  moveTick: number
+  deleteTick: number
 
   setActiveNav: (nav: string) => void
   openSettings: (tab?: SettingsTab) => void
@@ -36,6 +39,9 @@ interface UiState {
   hideToast: () => void
   openViewer: (id: string) => void
   closeViewer: () => void
+  requestNewAlbum: () => void
+  requestMoveToAlbum: () => void
+  requestDeleteSelected: () => void
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null
@@ -50,6 +56,9 @@ export const useUi = create<UiState>((set) => ({
   selected: [],
   toast: null,
   viewerId: null,
+  albumCreateTick: 0,
+  moveTick: 0,
+  deleteTick: 0,
 
   setActiveNav: (nav) => set({ activeNav: nav }),
   openSettings: (tab) =>
@@ -78,5 +87,11 @@ export const useUi = create<UiState>((set) => ({
   },
   hideToast: () => set({ toast: null }),
   openViewer: (id) => set({ viewerId: id }),
-  closeViewer: () => set({ viewerId: null })
+  closeViewer: () => set({ viewerId: null }),
+  requestNewAlbum: () =>
+    set((state) => ({ albumCreateTick: state.albumCreateTick + 1 })),
+  requestMoveToAlbum: () =>
+    set((state) => ({ moveTick: state.moveTick + 1 })),
+  requestDeleteSelected: () =>
+    set((state) => ({ deleteTick: state.deleteTick + 1 }))
 }))

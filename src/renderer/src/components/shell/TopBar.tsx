@@ -1,27 +1,15 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Bell, Camera, Crown, Search } from 'lucide-react'
 import { cn } from '@renderer/lib/cn'
 import { useLibrary } from '@renderer/store/library'
 
 export function TopBar() {
-  const searchRef = useRef<HTMLInputElement>(null)
   const searchText = useLibrary((s) => s.searchText)
   const pickAndSearchImage = useLibrary((s) => s.pickAndSearchImage)
   const searchByImageFile = useLibrary((s) => s.searchByImageFile)
   const searching = useLibrary((s) => s.searching)
   const [query, setQuery] = useState('')
   const [dragOver, setDragOver] = useState(false)
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault()
-        searchRef.current?.focus()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
 
   return (
     <header className="drag flex h-14 shrink-0 items-center border-b border-line px-4">
@@ -44,7 +32,6 @@ export function TopBar() {
           className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-t2"
         />
         <input
-          ref={searchRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {

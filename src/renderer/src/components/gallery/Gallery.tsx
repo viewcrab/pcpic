@@ -370,6 +370,20 @@ export function Gallery() {
   const [deleting, setDeleting] = useState(false)
   const [albumDialogOpen, setAlbumDialogOpen] = useState(false)
   const [tagDialogOpen, setTagDialogOpen] = useState(false)
+  const moveTick = useUi((s) => s.moveTick)
+  const deleteTick = useUi((s) => s.deleteTick)
+
+  useEffect(() => {
+    if (moveTick > 0 && useUi.getState().selected.length > 0) {
+      setAlbumDialogOpen(true)
+    }
+  }, [moveTick])
+
+  useEffect(() => {
+    if (deleteTick > 0 && useUi.getState().selected.length > 0) {
+      setDeleteDialogOpen(true)
+    }
+  }, [deleteTick])
 
   const runDelete = async (mode: DeleteMode) => {
     setDeleting(true)

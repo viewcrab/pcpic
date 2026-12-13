@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   Aperture,
@@ -87,6 +87,7 @@ export function Sidebar() {
   const deleteAlbum = useMeta((s) => s.deleteAlbum)
   const createTag = useMeta((s) => s.createTag)
 
+  const albumCreateTick = useUi((s) => s.albumCreateTick)
   const [albumDialog, setAlbumDialog] = useState<
     | null
     | { mode: 'create' }
@@ -111,6 +112,11 @@ export function Sidebar() {
     setAlbumName('')
     setAlbumError('')
   }
+
+  useEffect(() => {
+    if (albumCreateTick > 0) openCreateAlbum()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [albumCreateTick])
 
   const openRenameAlbum = (album: AlbumRecord) => {
     setAlbumDialog({ mode: 'rename', id: album.id, name: album.name })

@@ -8,6 +8,7 @@ import {
   type ModelSecrets,
   type SettingsPayload
 } from '../shared/settings'
+import { DEFAULT_SHORTCUTS } from '../shared/shortcuts'
 
 export type SecretRole = 'caption' | 'text' | 'image'
 
@@ -114,6 +115,11 @@ export function loadSettings(): void {
     }
   } catch (error) {
     console.error('[settings] 读取设置失败，使用默认值', error)
+  }
+
+  cached.shortcuts = {
+    ...DEFAULT_SHORTCUTS,
+    ...(cached.shortcuts ?? {})
   }
 
   const base = app.getPath('userData')

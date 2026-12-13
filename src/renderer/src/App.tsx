@@ -10,11 +10,50 @@ import { useUi } from './store/ui'
 import { useSettings } from './store/settings'
 import { useLibrary } from './store/library'
 import { useMeta } from './store/meta'
+import { comboFromEvent, type ShortcutAction } from '@shared/shortcuts'
+
+function runShortcut(action: ShortcutAction): void {
+  const ui = useUi.getState()
+  switch (action) {
+    case 'newAlbum':
+      ui.requestNewAlbum()
+      break
+    case 'moveToAlbum':
+      if (ui.selected.length > 0) ui.requestMoveToAlbum()
+      break
+    case 'deleteSelected':
+      if (ui.selected.length > 0) ui.requestDeleteSelected()
+      break
+    case 'preview': {
+      const id = ui.selected[0]
+      if (id) ui.openViewer(id)
+      else ui.showToast('请先选择一张图片')
+      break
+    }
+    case 'toggleView': {
+      const order = ['masonry', 'grid', 'list'] as const
+      const index = order.indexOf(ui.viewMode as (typeof order)[number])
+      ui.setViewMode(order[(index + 1) % order.length])
+      break
+    }
+    case 'search': {
+      const input = document.querySelector<HTMLInputElement>('header input')
+      input?.focus()
+      input?.select()
+      break
+    }
+    case 'importImages':
+      void useLibrary.getState().importImages('files')
+      break
+    case 'openSettings':
+      ui.openSettings()
+      break
+  }
+}
 
 export default function App() {
   const settingsOpen = useUi((s) => s.settingsOpen)
   const closeSettings = useUi((s) => s.closeSettings)
-  const openSettings = useUi((s) => s.openSettings)
   const activeNav = useUi((s) => s.activeNav)
   const viewerId = useUi((s) => s.viewerId)
   const closeViewer = useUi((s) => s.closeViewer)
@@ -59,26 +98,35 @@ export default function App() {
         if (viewerId) closeViewer()
         else if (faceLibraryOpen) closeFaceLibrary()
         else closeSettings()
+        return
       }
-      if ((event.ctrlKey || event.metaKey) && event.key === ',') {
-        event.preventDefault()
-        openSettings()
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'i') {
-        event.preventDefault()
-        useLibrary.getState().importImages('files')
-      }
+
+      const combo = comboFromEvent(event)
+      if (!combo) return
+
+      const shortcuts = useSettings.getState().settings.shortcuts
+      const matched = (
+        Object.entries(shortcuts) as [ShortcutAction, string][]
+      ).find(([, value]) => value === combo)
+      if (!matched) return
+
+      const target = event.target as HTMLElement | null
+      const typing = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+      )
+      const hasModifier = event.ctrlKey || event.altKey || event.metaKey
+      if (typing && !hasModifier) return
+
+      event.preventDefault()
+      runShortcut(matched[0])
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [
-    closeSettings,
-    openSettings,
-    closeViewer,
-    viewerId,
-    faceLibraryOpen,
-    closeFaceLibrary
-  ])
+  }, [closeSettings, closeViewer, viewerId, faceLibraryOpen, closeFaceLibrary])
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-app">

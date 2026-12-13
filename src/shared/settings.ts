@@ -1,5 +1,11 @@
+import {
+  DEFAULT_SHORTCUTS,
+  type ShortcutAction
+} from './shortcuts'
+
 export interface AppSettings {
   darkMode: boolean
+  shortcuts: Record<ShortcutAction, string>
   modelDevice: 'auto' | 'cpu' | 'gpu'
   textEmbedSource: 'local' | 'online'
   textEmbedModelId: string
@@ -42,6 +48,7 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   darkMode: true,
+  shortcuts: { ...DEFAULT_SHORTCUTS },
   modelDevice: 'auto',
   textEmbedSource: 'local',
   textEmbedModelId: 'text-minilm-multilingual',

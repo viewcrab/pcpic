@@ -6,6 +6,13 @@ import {
   type ModelDownloadProgress,
   type ModelStatus
 } from '@shared/models'
+import {
+  comboFromEvent,
+  DEFAULT_SHORTCUTS,
+  isValidCombo,
+  SHORTCUT_DEFS,
+  type ShortcutAction
+} from '@shared/shortcuts'
 import { cn } from '@renderer/lib/cn'
 import { useUi, type SettingsTab } from '@renderer/store/ui'
 import { useSettings } from '@renderer/store/settings'
@@ -753,28 +760,104 @@ function PrivacyTab({ s, toast }: TabProps) {
 
 /* -------------------------------- 快捷键 ------------------------------- */
 
-const SHORTCUTS = [
-  { label: '新建相册', keys: 'Ctrl + N' },
-  { label: '批量移动', keys: 'Ctrl + M' },
-  { label: '切换视图', keys: 'Ctrl + Tab' },
-  { label: '搜索', keys: 'Ctrl + K' },
-  { label: '预览大图', keys: 'Space' },
-  { label: '删除所选', keys: 'Delete' },
-  { label: '导入图片', keys: 'Ctrl + I' }
-]
+function ShortcutsTab({ s, update, toast }: TabProps) {
+  const [capturing, setCapturing] = useState<ShortcutAction | null>(null)
+  const [error, setError] = useState('')
 
-function ShortcutsTab() {
+  useEffect(() => {
+    if (!capturing) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === 'Escape') {
+        setCapturing(null)
+        setError('')
+        return
+      }
+      const combo = comboFromEvent(event)
+      if (!combo) return
+      if (!isValidCombo(combo)) {
+        setError('请使用 Ctrl / Alt / Shift + 按键，或 Delete / Space 等单独按键')
+        return
+      }
+      const conflict = SHORTCUT_DEFS.find(
+        (def) => def.action !== capturing && s.shortcuts[def.action] === combo
+      )
+      if (conflict) {
+        setError(`与「${conflict.label}」冲突，请换一个组合`)
+        return
+      }
+      update('shortcuts', { ...s.shortcuts, [capturing]: combo })
+      setCapturing(null)
+      setError('')
+      toast('快捷键已更新，点击「保存更改」后长期生效')
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [capturing, s.shortcuts, update, toast])
+
+  const resetOne = (action: ShortcutAction) =>
+    update('shortcuts', { ...s.shortcuts, [action]: DEFAULT_SHORTCUTS[action] })
+
   return (
     <Section title="键盘快捷键">
-      {SHORTCUTS.map((item) => (
+      {SHORTCUT_DEFS.map((def) => (
         <div
-          key={item.label}
-          className="flex items-center justify-between border-b border-line/60 py-2.5 last:border-none"
+          key={def.action}
+          className="flex items-center justify-between gap-4 border-b border-line/60 py-2.5 last:border-none"
         >
-          <span className="text-[13px] text-t1">{item.label}</span>
-          <Kbd>{item.keys}</Kbd>
+          <div className="min-w-0">
+            <div className="text-[13px] text-t1">{def.label}</div>
+            {def.hint && (
+              <div className="mt-0.5 text-[11.5px] text-t2">{def.hint}</div>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {capturing === def.action ? (
+              <span className="rounded-md border border-accent/60 bg-accent-soft px-2 py-1 text-[11.5px] text-t1">
+                按下新快捷键…
+              </span>
+            ) : (
+              <Kbd>{s.shortcuts[def.action].split('+').join(' + ')}</Kbd>
+            )}
+            <button
+              className={btnGhostSm}
+              onClick={() => {
+                if (capturing === def.action) {
+                  setCapturing(null)
+                  setError('')
+                } else {
+                  setCapturing(def.action)
+                  setError('')
+                }
+              }}
+            >
+              {capturing === def.action ? '取消' : '修改'}
+            </button>
+            <button className={btnGhostSm} onClick={() => resetOne(def.action)}>
+              默认
+            </button>
+          </div>
         </div>
       ))}
+
+      {error && <div className="pt-2 text-[11.5px] text-[#F87171]">{error}</div>}
+
+      <div className="mt-3 flex items-center justify-between gap-4">
+        <div className="text-[11.5px] leading-relaxed text-t2">
+          修改后立即生效；点击底部「保存更改」可持久化。
+        </div>
+        <button
+          className={btnGhostSm}
+          onClick={() => {
+            update('shortcuts', { ...DEFAULT_SHORTCUTS })
+            setError('')
+            toast('已恢复默认快捷键')
+          }}
+        >
+          全部恢复默认
+        </button>
+      </div>
     </Section>
   )
 }
@@ -879,7 +962,9 @@ export function SettingsPanel() {
         {tab === 'models' && <ModelsTab s={settings} update={update} toast={showToast} />}
         {tab === 'import' && <ImportTab s={settings} update={update} toast={showToast} />}
         {tab === 'privacy' && <PrivacyTab s={settings} update={update} toast={showToast} />}
-        {tab === 'shortcuts' && <ShortcutsTab />}
+        {tab === 'shortcuts' && (
+          <ShortcutsTab s={settings} update={update} toast={showToast} />
+        )}
         {tab === 'about' && <AboutTab />}
       </div>
 
