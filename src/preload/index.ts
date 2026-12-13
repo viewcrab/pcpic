@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { PicVaultApi } from '../shared/api'
-import type { AppSettings } from '../shared/settings'
+import type { AppSettings, ModelSecrets } from '../shared/settings'
 import type {
   CaptionProgress,
   ImportProgress,
@@ -16,11 +16,11 @@ const api: PicVaultApi = {
     node: process.versions.node
   },
   getSettings: () => ipcRenderer.invoke('settings:get'),
-  saveSettings: (patch: Partial<AppSettings>, apiKey?: string) =>
-    ipcRenderer.invoke('settings:save', patch, apiKey),
+  saveSettings: (patch: Partial<AppSettings>, secrets?: ModelSecrets) =>
+    ipcRenderer.invoke('settings:save', patch, secrets),
   resetSettings: () => ipcRenderer.invoke('settings:reset'),
-  testLlm: (baseUrl, apiKey, useStored) =>
-    ipcRenderer.invoke('llm:test', { baseUrl, apiKey, useStored }),
+  testLlm: (baseUrl, apiKey, role) =>
+    ipcRenderer.invoke('llm:test', { baseUrl, apiKey, role }),
 
   listImages: (nav) => ipcRenderer.invoke('images:list', nav),
   getCounts: () => ipcRenderer.invoke('images:counts'),

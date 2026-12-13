@@ -1,6 +1,6 @@
 import { BrowserWindow } from 'electron'
 import { getDb } from '../db'
-import { getApiKey, getPayload } from '../settings'
+import { getSecret, getPayload } from '../settings'
 import type { CaptionProgress } from '../../shared/library'
 import { describeImage } from './captions'
 import { startVectorIndexPending } from '../rag/indexQueue'
@@ -29,7 +29,7 @@ export async function startCaptionPending(): Promise<{
   total: number
 }> {
   const settings = getPayload().settings
-  if (settings.captionSource !== 'local' && !(await getApiKey())) {
+  if (settings.captionSource !== 'local' && !(await getSecret('caption'))) {
     return { started: false, total: 0 }
   }
   if (running) return { started: false, total: 0 }

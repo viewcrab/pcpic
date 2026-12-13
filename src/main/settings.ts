@@ -5,11 +5,18 @@ import { dirname, join } from 'node:path'
 import {
   DEFAULT_SETTINGS,
   type AppSettings,
+  type ModelSecrets,
   type SettingsPayload
 } from '../shared/settings'
 
+export type SecretRole = 'caption' | 'text' | 'image'
+
 let cached: AppSettings = { ...DEFAULT_SETTINGS }
-let apiKeyEnc = ''
+const encryptedKeys: Record<SecretRole, string> = {
+  caption: '',
+  text: '',
+  image: ''
+}
 
 function settingsPath(): string {
   return join(app.getPath('userData'), 'settings.json')
@@ -25,22 +32,17 @@ async function encryptSecret(text: string): Promise<string> {
   return 'plain:' + Buffer.from(text, 'utf8').toString('base64')
 }
 
-export async function getApiKey(): Promise<string> {
-  if (!apiKeyEnc) return ''
+async function decryptSecret(encrypted: string): Promise<string> {
+  if (!encrypted) return ''
   try {
-    if (apiKeyEnc.startsWith('v1:')) {
-      const { result, shouldReEncrypt } = await safeStorage.decryptStringAsync(
-        Buffer.from(apiKeyEnc.slice(3), 'base64')
+    if (encrypted.startsWith('v1:')) {
+      const { result } = await safeStorage.decryptStringAsync(
+        Buffer.from(encrypted.slice(3), 'base64')
       )
-      // 系统密钥轮换后按提示重新加密
-      if (shouldReEncrypt) {
-        apiKeyEnc = await encryptSecret(result)
-        persist()
-      }
       return result
     }
-    if (apiKeyEnc.startsWith('plain:')) {
-      return Buffer.from(apiKeyEnc.slice(6), 'base64').toString('utf8')
+    if (encrypted.startsWith('plain:')) {
+      return Buffer.from(encrypted.slice(6), 'base64').toString('utf8')
     }
   } catch (error) {
     console.error('[settings] API Key 解密失败', error)
@@ -48,8 +50,21 @@ export async function getApiKey(): Promise<string> {
   return ''
 }
 
+/** 按模型角色读取在线 API Key */
+export async function getSecret(role: SecretRole): Promise<string> {
+  return decryptSecret(encryptedKeys[role])
+}
+
 function persist(): void {
-  const payload = { ...cached, apiKey: '', apiKeyEnc }
+  const payload = {
+    ...cached,
+    captionApiKey: '',
+    textEmbedApiKey: '',
+    imageEmbedApiKey: '',
+    captionApiKeyEnc: encryptedKeys.caption,
+    textEmbedApiKeyEnc: encryptedKeys.text,
+    imageEmbedApiKeyEnc: encryptedKeys.image
+  }
   mkdirSync(dirname(settingsPath()), { recursive: true })
   writeFileSync(settingsPath(), JSON.stringify(payload, null, 2), 'utf8')
 }
@@ -57,10 +72,45 @@ function persist(): void {
 export function loadSettings(): void {
   try {
     if (existsSync(settingsPath())) {
-      const raw = JSON.parse(readFileSync(settingsPath(), 'utf8')) as Record<string, unknown>
-      const { apiKeyEnc: storedKey, apiKey: _plain, ...rest } = raw
-      cached = { ...DEFAULT_SETTINGS, ...(rest as Partial<AppSettings>), apiKey: '' }
-      if (typeof storedKey === 'string') apiKeyEnc = storedKey
+      const raw = JSON.parse(readFileSync(settingsPath(), 'utf8')) as Record<
+        string,
+        unknown
+      >
+      const {
+        captionApiKeyEnc,
+        textEmbedApiKeyEnc,
+        imageEmbedApiKeyEnc,
+        apiKeyEnc: legacyKey,
+        apiKey: _plain,
+        baseUrl: legacyBaseUrl,
+        captionApiKey: _c,
+        textEmbedApiKey: _t,
+        imageEmbedApiKey: _i,
+        ...rest
+      } = raw
+
+      cached = {
+        ...DEFAULT_SETTINGS,
+        ...(rest as Partial<AppSettings>),
+        captionApiKey: '',
+        textEmbedApiKey: '',
+        imageEmbedApiKey: ''
+      }
+
+      // 旧版本：单一 baseUrl / apiKeyEnc 迁移到描述模型
+      if (!('captionBaseUrl' in rest) && typeof legacyBaseUrl === 'string') {
+        cached.captionBaseUrl = legacyBaseUrl
+      }
+      encryptedKeys.caption =
+        typeof captionApiKeyEnc === 'string'
+          ? captionApiKeyEnc
+          : typeof legacyKey === 'string'
+            ? legacyKey
+            : ''
+      encryptedKeys.text =
+        typeof textEmbedApiKeyEnc === 'string' ? textEmbedApiKeyEnc : ''
+      encryptedKeys.image =
+        typeof imageEmbedApiKeyEnc === 'string' ? imageEmbedApiKeyEnc : ''
     }
   } catch (error) {
     console.error('[settings] 读取设置失败，使用默认值', error)
@@ -73,25 +123,50 @@ export function loadSettings(): void {
 }
 
 export function getPayload(): SettingsPayload {
-  return { settings: { ...cached, apiKey: '' }, hasApiKey: Boolean(apiKeyEnc) }
+  return {
+    settings: {
+      ...cached,
+      captionApiKey: '',
+      textEmbedApiKey: '',
+      imageEmbedApiKey: ''
+    },
+    hasCaptionApiKey: Boolean(encryptedKeys.caption),
+    hasTextEmbedApiKey: Boolean(encryptedKeys.text),
+    hasImageEmbedApiKey: Boolean(encryptedKeys.image)
+  }
 }
 
 export async function saveSettings(
   patch: Partial<AppSettings>,
-  newApiKey?: string
+  secrets?: ModelSecrets
 ): Promise<SettingsPayload> {
-  const { apiKey: _ignored, ...rest } = patch
-  cached = { ...cached, ...rest, apiKey: '' }
-  if (typeof newApiKey === 'string' && newApiKey.trim().length > 0) {
-    apiKeyEnc = await encryptSecret(newApiKey.trim())
+  const {
+    captionApiKey: _c,
+    textEmbedApiKey: _t,
+    imageEmbedApiKey: _i,
+    ...rest
+  } = patch
+  cached = { ...cached, ...rest }
+
+  if (secrets?.caption?.trim()) {
+    encryptedKeys.caption = await encryptSecret(secrets.caption.trim())
   }
+  if (secrets?.text?.trim()) {
+    encryptedKeys.text = await encryptSecret(secrets.text.trim())
+  }
+  if (secrets?.image?.trim()) {
+    encryptedKeys.image = await encryptSecret(secrets.image.trim())
+  }
+
   persist()
   return getPayload()
 }
 
 export function resetSettings(): SettingsPayload {
   cached = { ...DEFAULT_SETTINGS }
-  apiKeyEnc = ''
+  encryptedKeys.caption = ''
+  encryptedKeys.text = ''
+  encryptedKeys.image = ''
   persist()
   return getPayload()
 }

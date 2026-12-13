@@ -1,4 +1,4 @@
-import type { AppSettings, SettingsPayload } from './settings'
+import type { AppSettings, ModelSecrets, SettingsPayload } from './settings'
 import type { EnrollPersonInput, PersonRecord } from './persons'
 import type {
   ModelDownloadProgress,
@@ -30,9 +30,16 @@ export interface PicVaultApi {
     node: string
   }
   getSettings: () => Promise<SettingsPayload>
-  saveSettings: (patch: Partial<AppSettings>, apiKey?: string) => Promise<SettingsPayload>
+  saveSettings: (
+    patch: Partial<AppSettings>,
+    secrets?: ModelSecrets
+  ) => Promise<SettingsPayload>
   resetSettings: () => Promise<SettingsPayload>
-  testLlm: (baseUrl: string, apiKey: string, useStored: boolean) => Promise<LlmTestResult>
+  testLlm: (
+    baseUrl: string,
+    apiKey: string,
+    role: 'caption' | 'text' | 'image'
+  ) => Promise<LlmTestResult>
 
   listImages: (nav: string) => Promise<LibraryPage>
   getCounts: () => Promise<LibraryCounts>

@@ -1,7 +1,7 @@
 import OpenAI from 'openai'
 import sharp from 'sharp'
 import { promises as fs } from 'node:fs'
-import { getApiKey, getPayload } from '../settings'
+import { getSecret, getPayload } from '../settings'
 import { describeImageLocal } from './localVlm'
 
 /** 生成一句话中文描述：在线 OpenAI 兼容视觉模型，或本地下载的视觉语言模型。 */
@@ -12,8 +12,8 @@ export async function describeImage(filePath: string, _mime: string): Promise<st
     return describeImageLocal(filePath, settings.captionPrompt)
   }
 
-  const key = await getApiKey()
-  if (!key) throw new Error('未配置 API Key')
+  const key = await getSecret('caption')
+  if (!key) throw new Error('未配置描述模型的 API Key')
 
   // 压缩到 1280px 再上传：降低带宽与 token 消耗，中文描述质量足够
   const raw = await fs.readFile(filePath)
@@ -25,7 +25,7 @@ export async function describeImage(filePath: string, _mime: string): Promise<st
 
   const client = new OpenAI({
     apiKey: key,
-    baseURL: settings.baseUrl,
+    baseURL: settings.captionBaseUrl,
     timeout: 30_000,
     maxRetries: 0
   })

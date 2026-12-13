@@ -26,7 +26,7 @@ LanceDB 以嵌入式方式运行，无需启动任何服务。首次索引时会
 文本 / 图片向量模型支持两种来源，在 `设置 → 模型与下载` 中切换：
 
 - **本地下载**：从 ModelScope 镜像下载到 `%APPDATA%\picvault\models\local\<模型 id>\`，之后离线运行
-- **在线 API**：OpenAI 兼容 `/embeddings`，地址与 Key 复用「AI 与模型」页配置
+- **在线 API**：每个模型单独配置服务地址、API Key、模型名与向量维度（Key 加密保存）
 
 本地方案按设备提供不同精度：CPU 版为 q8（`model_quantized.onnx`），GPU 版为 fp16（`model_fp16.onnx`）。检测到 NVIDIA 显卡时「自动」默认使用 GPU（onnxruntime DirectML / CUDA，不可用时自动回退 CPU）。
 

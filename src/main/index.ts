@@ -13,11 +13,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   detectGpuInfo,
   effectiveDevice,
-  getApiKey,
+  getSecret,
   getPayload,
   loadSettings,
   resetSettings,
-  saveSettings
+  saveSettings,
+  type SecretRole
 } from './settings'
 import { downloadModel, listModelStatus } from './models/manager'
 import {
@@ -51,7 +52,7 @@ import {
 } from './rag/search'
 import { SUPPORTED_EXTENSIONS, type DeleteMode } from '../shared/library'
 import { deleteVectors, vectorDbStats } from './rag/vectordb'
-import type { AppSettings } from '../shared/settings'
+import type { AppSettings, ModelSecrets } from '../shared/settings'
 
 const baseDir = dirname(fileURLToPath(import.meta.url))
 
@@ -76,7 +77,8 @@ protocol.registerSchemesAsPrivileged([
 ipcMain.handle('settings:get', () => getPayload())
 ipcMain.handle(
   'settings:save',
-  (_event, patch: Partial<AppSettings>, apiKey?: string) => saveSettings(patch, apiKey)
+  (_event, patch: Partial<AppSettings>, secrets?: ModelSecrets) =>
+    saveSettings(patch, secrets)
 )
 ipcMain.handle('settings:reset', () => resetSettings())
 
@@ -178,14 +180,18 @@ ipcMain.handle(
   'llm:test',
   async (
     _event,
-    payload: { baseUrl: string; apiKey: string; useStored?: boolean }
+    payload: {
+      baseUrl: string
+      apiKey: string
+      role?: SecretRole
+    }
   ) => {
     try {
       const base = payload.baseUrl.trim().replace(/\/+$/, '')
       if (!base) return { ok: false, message: '请先填写服务地址' }
       const key =
         payload.apiKey?.trim() ||
-        (payload.useStored ? await getApiKey() : '')
+        (await getSecret((payload.role ?? 'caption') as SecretRole))
       const controller = new AbortController()
       const timer = setTimeout(() => controller.abort(), 8000)
       const response = await fetch(`${base}/models`, {
@@ -319,7 +325,7 @@ app.whenReady().then(async () => {
 
   // 诊断模式：验证加密 Key 能否异步解密（PICVAULT_TEST_KEY=1）
   if (process.env['PICVAULT_TEST_KEY']) {
-    const key = await getApiKey()
+    const key = await getSecret('caption')
     console.log('[test-key]', JSON.stringify({ ok: Boolean(key), length: key.length }))
     app.quit()
     return

@@ -3,7 +3,7 @@ import { join, sep } from 'node:path'
 import { env, pipeline, RawImage } from '@huggingface/transformers'
 import OpenAI from 'openai'
 import sharp from 'sharp'
-import { effectiveDevice, getApiKey, getPayload } from '../settings'
+import { effectiveDevice, getSecret, getPayload } from '../settings'
 import { getCatalogModel, type ModelRole } from '../../shared/models'
 import { isModelDownloaded, localModelsRoot } from '../models/manager'
 
@@ -84,11 +84,13 @@ function normalize(vector: number[]): number[] {
 
 async function encodeTextOnline(text: string): Promise<number[]> {
   const settings = getPayload().settings
-  const key = await getApiKey()
-  if (!key) throw new Error('在线向量接口未配置 API Key（设置 → AI 与模型）')
+  const key = await getSecret('text')
+  if (!key) {
+    throw new Error('文本向量在线接口未配置 API Key（设置 → 模型与下载）')
+  }
   const client = new OpenAI({
     apiKey: key,
-    baseURL: settings.baseUrl,
+    baseURL: settings.textEmbedBaseUrl,
     timeout: 30_000,
     maxRetries: 0
   })
@@ -101,8 +103,10 @@ async function encodeTextOnline(text: string): Promise<number[]> {
 
 async function encodeImageOnline(raw: Buffer): Promise<number[]> {
   const settings = getPayload().settings
-  const key = await getApiKey()
-  if (!key) throw new Error('在线向量接口未配置 API Key（设置 → AI 与模型）')
+  const key = await getSecret('image')
+  if (!key) {
+    throw new Error('图片向量在线接口未配置 API Key（设置 → 模型与下载）')
+  }
 
   const prepared = await sharp(raw)
     .rotate()
@@ -113,7 +117,7 @@ async function encodeImageOnline(raw: Buffer): Promise<number[]> {
 
   const client = new OpenAI({
     apiKey: key,
-    baseURL: settings.baseUrl,
+    baseURL: settings.imageEmbedBaseUrl,
     timeout: 30_000,
     maxRetries: 0
   })

@@ -1,9 +1,11 @@
 import { create } from 'zustand'
-import { DEFAULT_SETTINGS, type AppSettings } from '@shared/settings'
+import { DEFAULT_SETTINGS, type AppSettings, type ModelSecrets } from '@shared/settings'
 
 interface SettingsStore {
   settings: AppSettings
-  hasApiKey: boolean
+  hasCaptionApiKey: boolean
+  hasTextEmbedApiKey: boolean
+  hasImageEmbedApiKey: boolean
   loaded: boolean
   dirty: boolean
   load: () => Promise<void>
@@ -14,7 +16,9 @@ interface SettingsStore {
 
 export const useSettings = create<SettingsStore>((set, get) => ({
   settings: { ...DEFAULT_SETTINGS },
-  hasApiKey: false,
+  hasCaptionApiKey: false,
+  hasTextEmbedApiKey: false,
+  hasImageEmbedApiKey: false,
   loaded: false,
   dirty: false,
 
@@ -24,7 +28,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
       const payload = await window.api.getSettings()
       set({
         settings: payload.settings,
-        hasApiKey: payload.hasApiKey,
+        hasCaptionApiKey: payload.hasCaptionApiKey,
+        hasTextEmbedApiKey: payload.hasTextEmbedApiKey,
+        hasImageEmbedApiKey: payload.hasImageEmbedApiKey,
         loaded: true,
         dirty: false
       })
@@ -42,11 +48,23 @@ export const useSettings = create<SettingsStore>((set, get) => ({
   save: async () => {
     if (!window.api?.saveSettings) return
     const { settings } = get()
-    const { apiKey, ...rest } = settings
-    const payload = await window.api.saveSettings(rest, apiKey || undefined)
+    const {
+      captionApiKey,
+      textEmbedApiKey,
+      imageEmbedApiKey,
+      ...rest
+    } = settings
+    const secrets: ModelSecrets = {
+      caption: captionApiKey || undefined,
+      text: textEmbedApiKey || undefined,
+      image: imageEmbedApiKey || undefined
+    }
+    const payload = await window.api.saveSettings(rest, secrets)
     set({
       settings: payload.settings,
-      hasApiKey: payload.hasApiKey,
+      hasCaptionApiKey: payload.hasCaptionApiKey,
+      hasTextEmbedApiKey: payload.hasTextEmbedApiKey,
+      hasImageEmbedApiKey: payload.hasImageEmbedApiKey,
       dirty: false
     })
   },
@@ -56,7 +74,9 @@ export const useSettings = create<SettingsStore>((set, get) => ({
     const payload = await window.api.resetSettings()
     set({
       settings: payload.settings,
-      hasApiKey: payload.hasApiKey,
+      hasCaptionApiKey: payload.hasCaptionApiKey,
+      hasTextEmbedApiKey: payload.hasTextEmbedApiKey,
+      hasImageEmbedApiKey: payload.hasImageEmbedApiKey,
       dirty: false
     })
   }

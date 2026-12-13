@@ -232,27 +232,105 @@ const SOURCE_OPTIONS: { value: 'local' | 'online'; label: string }[] = [
 ]
 
 function ModelsTab({ s, update, toast }: TabProps) {
-  const hasApiKey = useSettings((state) => state.hasApiKey)
-  const [apiStatus, setApiStatus] = useState<'idle' | 'testing' | 'ok' | 'error'>('idle')
-  const [apiMessage, setApiMessage] = useState('')
+  const hasCaptionApiKey = useSettings((state) => state.hasCaptionApiKey)
+  const hasTextEmbedApiKey = useSettings((state) => state.hasTextEmbedApiKey)
+  const hasImageEmbedApiKey = useSettings((state) => state.hasImageEmbedApiKey)
+  const [testStates, setTestStates] = useState<
+    Record<
+      'caption' | 'text' | 'image',
+      { status: 'idle' | 'testing' | 'ok' | 'error'; message: string }
+    >
+  >({
+    caption: { status: 'idle', message: '' },
+    text: { status: 'idle', message: '' },
+    image: { status: 'idle', message: '' }
+  })
   const [gpu, setGpu] = useState<{ names: string[]; nvidia: boolean } | null>(null)
   const [statuses, setStatuses] = useState<ModelStatus[]>([])
   const [progress, setProgress] = useState<ModelDownloadProgress | null>(null)
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [rebuilding, setRebuilding] = useState(false)
 
-  const testApi = async () => {
-    setApiStatus('testing')
-    setApiMessage('')
+  const testConnection = async (role: 'caption' | 'text' | 'image') => {
+    const baseUrl =
+      role === 'caption'
+        ? s.captionBaseUrl
+        : role === 'text'
+          ? s.textEmbedBaseUrl
+          : s.imageEmbedBaseUrl
+    const apiKey =
+      role === 'caption'
+        ? s.captionApiKey
+        : role === 'text'
+          ? s.textEmbedApiKey
+          : s.imageEmbedApiKey
+
+    setTestStates((prev) => ({ ...prev, [role]: { status: 'testing', message: '' } }))
     try {
       if (!window.api?.testLlm) throw new Error('仅桌面环境可用')
-      const result = await window.api.testLlm(s.baseUrl, s.apiKey, !s.apiKey && hasApiKey)
-      setApiStatus(result.ok ? 'ok' : 'error')
-      setApiMessage(result.message)
+      const result = await window.api.testLlm(baseUrl, apiKey, role)
+      setTestStates((prev) => ({
+        ...prev,
+        [role]: { status: result.ok ? 'ok' : 'error', message: result.message }
+      }))
     } catch (error) {
-      setApiStatus('error')
-      setApiMessage(`测试失败：${(error as Error).message}`)
+      setTestStates((prev) => ({
+        ...prev,
+        [role]: {
+          status: 'error',
+          message: `测试失败：${(error as Error).message}`
+        }
+      }))
     }
+  }
+
+  const renderTestRow = (role: 'caption' | 'text' | 'image') => {
+    const state = testStates[role]
+    return (
+      <>
+        <SettingRow title="连接状态" desc="检测地址与密钥是否可用">
+          <div className="flex items-center gap-2.5">
+            <StatusDot
+              tone={
+                state.status === 'ok'
+                  ? 'ok'
+                  : state.status === 'error'
+                    ? 'error'
+                    : state.status === 'testing'
+                      ? 'warn'
+                      : 'idle'
+              }
+            />
+            <span className="max-w-[130px] truncate text-[12px] text-t2">
+              {state.status === 'testing'
+                ? '测试中…'
+                : state.status === 'ok'
+                  ? '已连接'
+                  : state.status === 'error'
+                    ? '连接失败'
+                    : '未测试'}
+            </span>
+            <button
+              onClick={() => void testConnection(role)}
+              disabled={state.status === 'testing'}
+              className={btnGhostSm}
+            >
+              测试连接
+            </button>
+          </div>
+        </SettingRow>
+        {state.message && state.status !== 'idle' && (
+          <div
+            className={cn(
+              'pb-2 text-[11.5px] leading-relaxed',
+              state.status === 'ok' ? 'text-emerald-400' : 'text-[#F87171]'
+            )}
+          >
+            {state.message}
+          </div>
+        )}
+      </>
+    )
   }
 
   useEffect(() => {
@@ -375,127 +453,58 @@ function ModelsTab({ s, update, toast }: TabProps) {
     )
   }
 
-  const renderOnline = (role: 'text' | 'image') => (
-    <>
-      <SettingRow title="模型名" desc="OpenAI 兼容 /embeddings 模型名" align="start">
-        <input
-          value={
-            role === 'text' ? s.textEmbedOnlineModel : s.imageEmbedOnlineModel
-          }
-          onChange={(event) =>
-            update(
-              role === 'text' ? 'textEmbedOnlineModel' : 'imageEmbedOnlineModel',
-              event.target.value
-            )
-          }
-          className={cn(inputClass, 'w-[250px]')}
-        />
-      </SettingRow>
-      <SettingRow title="向量维度" desc="需与在线模型输出一致，否则需要重建索引">
-        <NumberField
-          step={1}
-          value={
-            role === 'text' ? s.textEmbedOnlineDim : s.imageEmbedOnlineDim
-          }
-          onChange={(value) =>
-            update(
-              role === 'text' ? 'textEmbedOnlineDim' : 'imageEmbedOnlineDim',
-              value
-            )
-          }
-        />
-      </SettingRow>
-      <div className="pb-1 text-[11px] leading-relaxed text-t2">
-        使用本页「模型服务（在线）」配置的服务地址与 API Key；图片向量以 data
-        URL 传给 /embeddings。
-      </div>
-    </>
-  )
+  const renderOnline = (role: 'text' | 'image') => {
+    const baseUrlKey =
+      role === 'text' ? 'textEmbedBaseUrl' : 'imageEmbedBaseUrl'
+    const apiKeyKey = role === 'text' ? 'textEmbedApiKey' : 'imageEmbedApiKey'
+    const modelKey =
+      role === 'text' ? 'textEmbedOnlineModel' : 'imageEmbedOnlineModel'
+    const dimKey = role === 'text' ? 'textEmbedOnlineDim' : 'imageEmbedOnlineDim'
+    const hasKey = role === 'text' ? hasTextEmbedApiKey : hasImageEmbedApiKey
+
+    return (
+      <>
+        <SettingRow title="服务地址" desc="OpenAI 兼容 Base URL" align="start">
+          <input
+            value={s[baseUrlKey]}
+            onChange={(event) => update(baseUrlKey, event.target.value)}
+            placeholder="https://api.example.com/v1"
+            className={cn(inputClass, 'w-[250px]')}
+          />
+        </SettingRow>
+        <SettingRow title="API Key" desc="加密保存在本机" align="start">
+          <SecretInput
+            value={s[apiKeyKey]}
+            onChange={(value) => update(apiKeyKey, value)}
+            placeholder={hasKey ? '已保存 · 留空则不修改' : 'sk-...'}
+          />
+        </SettingRow>
+        <SettingRow title="模型名" desc="OpenAI 兼容 /embeddings 模型名" align="start">
+          <input
+            value={s[modelKey]}
+            onChange={(event) => update(modelKey, event.target.value)}
+            className={cn(inputClass, 'w-[250px]')}
+          />
+        </SettingRow>
+        <SettingRow title="向量维度" desc="需与在线模型输出一致，否则需要重建索引">
+          <NumberField
+            step={1}
+            value={s[dimKey]}
+            onChange={(value) => update(dimKey, value)}
+          />
+        </SettingRow>
+        {renderTestRow(role)}
+        {role === 'image' && (
+          <div className="pb-1 text-[11px] leading-relaxed text-t2">
+            图片向量以 data URL 传给 /embeddings。
+          </div>
+        )}
+      </>
+    )
+  }
 
   return (
     <>
-      <Section title="模型服务（在线）">
-        <SettingRow
-          title="服务地址"
-          desc="OpenAI 兼容 Base URL，例如 https://api.deepseek.com/v1"
-          align="start"
-        >
-          <TextField value={s.baseUrl} onChange={(v) => update('baseUrl', v)} />
-        </SettingRow>
-        <SettingRow
-          title="API Key"
-          desc="使用系统安全存储加密，仅保存在本机"
-          align="start"
-        >
-          <SecretInput
-            value={s.apiKey}
-            onChange={(v) => update('apiKey', v)}
-            placeholder={hasApiKey ? '已保存 · 留空则不修改' : 'sk-...'}
-          />
-        </SettingRow>
-        <SettingRow title="视觉模型" desc="在线图像描述使用的模型">
-          <TextField value={s.visionModel} onChange={(v) => update('visionModel', v)} />
-        </SettingRow>
-
-        <div className="py-2.5">
-          <div className="text-[13px] text-t1">描述 Prompt</div>
-          <div className="mt-0.5 text-[11.5px] text-t2">
-            要求模型用一句话描述图片内容（本地 / 在线通用）
-          </div>
-          <textarea
-            value={s.captionPrompt}
-            onChange={(event) => update('captionPrompt', event.target.value)}
-            className={cn(inputClass, 'mt-2 h-[78px] w-full resize-none py-2 leading-relaxed')}
-          />
-        </div>
-
-        <SettingRow title="连接状态" desc="检测地址与密钥是否可用">
-          <div className="flex items-center gap-2.5">
-            <StatusDot
-              tone={
-                apiStatus === 'ok'
-                  ? 'ok'
-                  : apiStatus === 'error'
-                    ? 'error'
-                    : apiStatus === 'testing'
-                      ? 'warn'
-                      : 'idle'
-              }
-            />
-            <span className="max-w-[130px] truncate text-[12px] text-t2">
-              {apiStatus === 'testing'
-                ? '测试中…'
-                : apiStatus === 'ok'
-                  ? '已连接'
-                  : apiStatus === 'error'
-                    ? '连接失败'
-                    : '未测试'}
-            </span>
-            <button
-              onClick={testApi}
-              disabled={apiStatus === 'testing'}
-              className={btnGhostSm}
-            >
-              测试连接
-            </button>
-          </div>
-        </SettingRow>
-        {apiMessage && apiStatus !== 'idle' && (
-          <div
-            className={cn(
-              'pb-2 text-[11.5px] leading-relaxed',
-              apiStatus === 'ok' ? 'text-emerald-400' : 'text-[#F87171]'
-            )}
-          >
-            {apiMessage}
-          </div>
-        )}
-        <div className="pb-1 text-[11px] leading-relaxed text-t2">
-          在线描述模型与「在线 API」向量模型共用此地址和 Key；也可指向本机
-          Ollama / vLLM 等服务。本地模型不依赖此配置。
-        </div>
-      </Section>
-
       <Section title="运行设备">
         <SettingRow
           title="计算设备"
@@ -561,10 +570,44 @@ function ModelsTab({ s, update, toast }: TabProps) {
             </div>
           </>
         ) : (
-          <div className="pb-1 text-[11px] leading-relaxed text-t2">
-            使用本页「模型服务（在线）」配置的服务地址、API Key 与视觉模型名。
-          </div>
+          <>
+            <SettingRow title="服务地址" desc="OpenAI 兼容 Base URL" align="start">
+              <input
+                value={s.captionBaseUrl}
+                onChange={(event) => update('captionBaseUrl', event.target.value)}
+                placeholder="https://api.deepseek.com/v1"
+                className={cn(inputClass, 'w-[250px]')}
+              />
+            </SettingRow>
+            <SettingRow title="API Key" desc="加密保存在本机" align="start">
+              <SecretInput
+                value={s.captionApiKey}
+                onChange={(value) => update('captionApiKey', value)}
+                placeholder={hasCaptionApiKey ? '已保存 · 留空则不修改' : 'sk-...'}
+              />
+            </SettingRow>
+            <SettingRow title="视觉模型" desc="在线图像描述使用的模型">
+              <input
+                value={s.visionModel}
+                onChange={(event) => update('visionModel', event.target.value)}
+                className={cn(inputClass, 'w-[250px]')}
+              />
+            </SettingRow>
+            {renderTestRow('caption')}
+          </>
         )}
+
+        <div className="py-2.5">
+          <div className="text-[13px] text-t1">描述 Prompt</div>
+          <div className="mt-0.5 text-[11.5px] text-t2">
+            一句话描述图片内容（本地 / 在线通用）
+          </div>
+          <textarea
+            value={s.captionPrompt}
+            onChange={(event) => update('captionPrompt', event.target.value)}
+            className={cn(inputClass, 'mt-2 h-[78px] w-full resize-none py-2 leading-relaxed')}
+          />
+        </div>
       </Section>
 
       <Section title="索引">

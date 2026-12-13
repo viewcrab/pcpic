@@ -9,8 +9,14 @@ export interface AppSettings {
   imageEmbedModelId: string
   imageEmbedOnlineModel: string
   imageEmbedOnlineDim: number
+  textEmbedBaseUrl: string
+  textEmbedApiKey: string
+  imageEmbedBaseUrl: string
+  imageEmbedApiKey: string
   captionSource: 'local' | 'online'
   captionLocalModelId: string
+  captionBaseUrl: string
+  captionApiKey: string
   thumbQuality: 'low' | 'mid' | 'high'
   zoom: number
   cachePath: string
@@ -22,9 +28,6 @@ export interface AppSettings {
   concurrency: '1' | '2' | '4'
   autoCaption: boolean
   autoFace: boolean
-  baseUrl: string
-  /** 仅渲染进程临时使用；主进程不会把它回传 */
-  apiKey: string
   visionModel: string
   captionPrompt: string
   textMin: number
@@ -48,8 +51,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   imageEmbedModelId: 'image-clip-b32',
   imageEmbedOnlineModel: 'clip-vit-base-patch32',
   imageEmbedOnlineDim: 512,
+  textEmbedBaseUrl: '',
+  textEmbedApiKey: '',
+  imageEmbedBaseUrl: '',
+  imageEmbedApiKey: '',
   captionSource: 'online',
   captionLocalModelId: 'vlm-smolvlm-256m',
+  captionBaseUrl: 'https://api.deepseek.com/v1',
+  captionApiKey: '',
   thumbQuality: 'high',
   zoom: 100,
   cachePath: '',
@@ -61,8 +70,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   concurrency: '2',
   autoCaption: true,
   autoFace: true,
-  baseUrl: 'https://api.deepseek.com/v1',
-  apiKey: '',
   visionModel: 'deepseek-flash',
   captionPrompt:
     '请用一句中文描述这张图片的主要内容，突出画面里的物体、文字和场景，色调，颜色，时间，物体数量，物体布局。如果有人，说明是侧边照还是正面照、人数、半身照还是全身照。',
@@ -78,5 +85,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 export interface SettingsPayload {
   settings: AppSettings
-  hasApiKey: boolean
+  hasCaptionApiKey: boolean
+  hasTextEmbedApiKey: boolean
+  hasImageEmbedApiKey: boolean
+}
+
+export interface ModelSecrets {
+  caption?: string
+  text?: string
+  image?: string
 }
