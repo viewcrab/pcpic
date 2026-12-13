@@ -21,7 +21,20 @@ LanceDB 以嵌入式方式运行，无需启动任何服务。首次索引时会
   image_vectors.lance    # CLIP 图片向量（512 维）
 ```
 
-向量模型（MiniLM / CLIP）首次使用时从 hf-mirror 下载到 `%APPDATA%\picvault\models\`，之后可离线运行。
+## 模型
+
+文本 / 图片向量模型支持两种来源，在 `设置 → 模型与下载` 中切换：
+
+- **本地下载**：从 ModelScope 镜像下载到 `%APPDATA%\picvault\models\local\<模型 id>\`，之后离线运行
+- **在线 API**：OpenAI 兼容 `/embeddings`，地址与 Key 复用「AI 与模型」页配置
+
+本地方案按设备提供不同精度：CPU 版为 q8（`model_quantized.onnx`），GPU 版为 fp16（`model_fp16.onnx`）。检测到 NVIDIA 显卡时「自动」默认使用 GPU（onnxruntime DirectML / CUDA，不可用时自动回退 CPU）。
+
+默认模型：`multilingual-MiniLM-L12-v2`（384 维）+ `CLIP ViT-B/32`（512 维）；备选 BGE-small-zh、multilingual-e5-small、CLIP ViT-B/16。切换模型或维度后，必须点击「重建向量索引」。
+
+**图像描述模型**同样支持本地/在线切换：本地可选 `SmolVLM-256M-Instruct`（约 490MB，速度快，中文能力有限）或 `Qwen2-VL-2B-Instruct`（约 4.7GB，中文描述效果好）；在线则使用「AI 与模型」页的 OpenAI 兼容视觉接口。
+
+人脸模型随应用内置（face-api + tfjs WASM，CPU 运行），无需下载。
 
 需要批量补建索引时可以用无窗口模式（Git Bash）：
 

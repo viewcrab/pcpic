@@ -1,6 +1,10 @@
 import type { AppSettings, SettingsPayload } from './settings'
 import type { EnrollPersonInput, PersonRecord } from './persons'
 import type {
+  ModelDownloadProgress,
+  ModelStatus
+} from './models'
+import type {
   CaptionProgress,
   DeleteMode,
   ImportProgress,
@@ -53,6 +57,17 @@ export interface PicVaultApi {
   listPersons: () => Promise<PersonRecord[]>
   enrollPerson: (input: EnrollPersonInput) => Promise<PersonRecord>
   deletePerson: (id: string) => Promise<boolean>
+
+  getGpuInfo: () => Promise<{ names: string[]; nvidia: boolean; device: 'cpu' | 'gpu' }>
+  modelsStatus: () => Promise<ModelStatus[]>
+  downloadModel: (
+    id: string,
+    device: 'cpu' | 'gpu'
+  ) => Promise<{ ok: boolean; error?: string }>
+  onModelProgress: (
+    callback: (progress: ModelDownloadProgress) => void
+  ) => () => void
+  rebuildVectors: () => Promise<IndexResult>
 }
 
 export type { ImageItem }

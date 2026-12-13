@@ -1,4 +1,5 @@
 import { app, safeStorage } from 'electron'
+import { execSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
@@ -93,4 +94,58 @@ export function resetSettings(): SettingsPayload {
   apiKeyEnc = ''
   persist()
   return getPayload()
+}
+
+let gpuCache: { names: string[]; nvidia: boolean } | null = null
+
+/** 检测本机显卡（用于默认选择 GPU 版本） */
+export function detectGpuInfo(): { names: string[]; nvidia: boolean } {
+  if (gpuCache) return gpuCache
+  const names: string[] = []
+  const collect = (output: string) => {
+    for (const line of output.split(/\r?\n/)) {
+      const name = line.trim()
+      if (name && name.toLowerCase() !== 'name') names.push(name)
+    }
+  }
+
+  try {
+    collect(
+      execSync('wmic path win32_VideoController get name', {
+        encoding: 'utf8',
+        timeout: 4000,
+        windowsHide: true
+      })
+    )
+  } catch {
+    /* wmic 可能被移除 */
+  }
+
+  if (names.length === 0) {
+    try {
+      collect(
+        execSync(
+          'powershell -NoProfile -Command "Get-CimInstance Win32_VideoController | Select-Object -ExpandProperty Name"',
+          { encoding: 'utf8', timeout: 5000, windowsHide: true }
+        )
+      )
+    } catch {
+      /* ignore */
+    }
+  }
+
+  gpuCache = {
+    names,
+    nvidia: names.some((name) =>
+      /nvidia|geforce|rtx|gtx|quadro|tesla/i.test(name)
+    )
+  }
+  return gpuCache
+}
+
+/** auto 模式下：有 NVIDIA 显卡默认走 GPU 版模型 */
+export function effectiveDevice(): 'cpu' | 'gpu' {
+  const device = cached.modelDevice
+  if (device === 'cpu' || device === 'gpu') return device
+  return detectGpuInfo().nvidia ? 'gpu' : 'cpu'
 }

@@ -6,16 +6,16 @@ export const inputClass =
   'h-9 w-full rounded-lg border border-line bg-card px-3 text-[12.5px] text-t1 outline-none transition-colors placeholder:text-t2/70 focus:border-accent/60'
 
 export const btnPrimary =
-  'h-9 rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#3d87ff] active:bg-[#2570e6]'
+  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-accent px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#3d87ff] active:bg-[#2570e6]'
 
 export const btnGhost =
-  'h-9 rounded-lg border border-line px-4 text-[13px] text-t1 transition-colors hover:bg-hover'
+  'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-line px-4 text-[13px] text-t1 transition-colors hover:bg-hover'
 
 export const btnGhostSm =
-  'h-8 rounded-lg border border-line px-3 text-[12px] text-t1 transition-colors hover:bg-hover disabled:opacity-50'
+  'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-line px-3 text-[12px] text-t1 transition-colors hover:bg-hover disabled:opacity-50'
 
 export const btnDangerSm =
-  'h-8 rounded-lg border border-[#F87171]/40 px-3 text-[12px] text-[#F87171] transition-colors hover:bg-[#F87171]/10'
+  'inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-[#F87171]/40 px-3 text-[12px] text-[#F87171] transition-colors hover:bg-[#F87171]/10'
 
 export function Section({
   title,

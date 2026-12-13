@@ -28,7 +28,10 @@ export async function startCaptionPending(): Promise<{
   started: boolean
   total: number
 }> {
-  if (!(await getApiKey())) return { started: false, total: 0 }
+  const settings = getPayload().settings
+  if (settings.captionSource !== 'local' && !(await getApiKey())) {
+    return { started: false, total: 0 }
+  }
   if (running) return { started: false, total: 0 }
 
   const rows = getDb()

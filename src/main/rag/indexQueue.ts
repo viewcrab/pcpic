@@ -6,6 +6,7 @@ import { encodeImage, encodeText } from './embeddings'
 import {
   ensureTables,
   flushAll,
+  resetTables,
   upsertCaptionVector,
   upsertImageVector
 } from './vectordb'
@@ -78,6 +79,16 @@ export async function waitForVectorIndex(): Promise<void> {
       currentRun = null
     }
   }
+}
+
+/**
+ * 切换向量模型/维度后重建：删除两张向量表，重置索引标记，然后全量重算。
+ */
+export async function rebuildAllVectors(): Promise<IndexResult> {
+  if (running) return { started: false, total: 0, error: '索引任务进行中' }
+  getDb().exec('UPDATE images SET image_indexed = 0, text_indexed = 0')
+  await resetTables()
+  return startVectorIndexPending()
 }
 
 /** 重建全部图片向量（换模型或集合损坏时用） */

@@ -1,6 +1,11 @@
-import { useState } from 'react'
-import { ChevronLeft, Database, RefreshCw, Sparkles } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronLeft, Database, Sparkles } from 'lucide-react'
 import type { AppSettings } from '@shared/settings'
+import {
+  modelsForRole,
+  type ModelDownloadProgress,
+  type ModelStatus
+} from '@shared/models'
 import { cn } from '@renderer/lib/cn'
 import { useUi, type SettingsTab } from '@renderer/store/ui'
 import { useSettings } from '@renderer/store/settings'
@@ -25,6 +30,7 @@ import {
 const TABS: { key: SettingsTab; label: string }[] = [
   { key: 'general', label: '常规' },
   { key: 'ai', label: 'AI 与模型' },
+  { key: 'models', label: '模型与下载' },
   { key: 'import', label: '导入与导出' },
   { key: 'privacy', label: '隐私与安全' },
   { key: 'shortcuts', label: '快捷键' },
@@ -124,101 +130,12 @@ function GeneralTab({ s, update, toast }: TabProps) {
 /* ----------------------------- AI 与模型 ----------------------------- */
 
 function AiTab({ s, update, toast }: TabProps) {
-  const hasApiKey = useSettings((state) => state.hasApiKey)
-  const [apiStatus, setApiStatus] = useState<'idle' | 'testing' | 'ok' | 'error'>('idle')
-  const [apiMessage, setApiMessage] = useState('')
-
-  const testApi = async () => {
-    setApiStatus('testing')
-    setApiMessage('')
-    try {
-      if (!window.api?.testLlm) throw new Error('仅桌面环境可用')
-      const result = await window.api.testLlm(s.baseUrl, s.apiKey, !s.apiKey && hasApiKey)
-      setApiStatus(result.ok ? 'ok' : 'error')
-      setApiMessage(result.message)
-    } catch (error) {
-      setApiStatus('error')
-      setApiMessage(`测试失败：${(error as Error).message}`)
-    }
-  }
-
   return (
     <>
-      <Section title="模型服务（OpenAI 兼容）">
-        <SettingRow title="服务地址" desc="Base URL，例如 https://api.deepseek.com/v1" align="start">
-          <TextField value={s.baseUrl} onChange={(v) => update('baseUrl', v)} />
-        </SettingRow>
-        <SettingRow title="API Key" desc="使用系统安全存储加密，仅保存在本机" align="start">
-          <SecretInput
-            value={s.apiKey}
-            onChange={(v) => update('apiKey', v)}
-            placeholder={hasApiKey ? '已保存 · 留空则不修改' : 'sk-...'}
-          />
-        </SettingRow>
-        <SettingRow title="视觉模型" desc="用于生成一句话图片描述">
-          <TextField value={s.visionModel} onChange={(v) => update('visionModel', v)} />
-        </SettingRow>
-
-        <div className="py-2.5">
-          <div className="text-[13px] text-t1">描述 Prompt</div>
-          <div className="mt-0.5 text-[11.5px] text-t2">要求模型用一句话描述图片内容</div>
-          <textarea
-            value={s.captionPrompt}
-            onChange={(event) => update('captionPrompt', event.target.value)}
-            className={cn(inputClass, 'mt-2 h-[78px] w-full resize-none py-2 leading-relaxed')}
-          />
-        </div>
-
-        <SettingRow title="连接状态" desc="检测地址与密钥是否可用">
-          <div className="flex items-center gap-2.5">
-            <StatusDot
-              tone={
-                apiStatus === 'ok'
-                  ? 'ok'
-                  : apiStatus === 'error'
-                    ? 'error'
-                    : apiStatus === 'testing'
-                      ? 'warn'
-                      : 'idle'
-              }
-            />
-            <span className="max-w-[130px] truncate text-[12px] text-t2">
-              {apiStatus === 'testing'
-                ? '测试中…'
-                : apiStatus === 'ok'
-                  ? '已连接'
-                  : apiStatus === 'error'
-                    ? '连接失败'
-                    : '未测试'}
-            </span>
-            <button
-              onClick={testApi}
-              disabled={apiStatus === 'testing'}
-              className={btnGhostSm}
-            >
-              测试连接
-            </button>
-          </div>
-        </SettingRow>
-        {apiMessage && apiStatus !== 'idle' && (
-          <div
-            className={cn(
-              'pb-2 text-[11.5px] leading-relaxed',
-              apiStatus === 'ok' ? 'text-emerald-400' : 'text-[#F87171]'
-            )}
-          >
-            {apiMessage}
-          </div>
-        )}
-      </Section>
-
       <Section title="向量与检索">
-        <SettingRow title="文本向量模型" desc="文字搜图 = 检索 AI 生成的描述">
-          <span className="text-[11.5px] text-t2">multilingual-MiniLM-L12-v2 · 384 维</span>
-        </SettingRow>
-        <SettingRow title="图片向量模型" desc="以图搜图（CLIP）">
-          <span className="text-[11.5px] text-t2">CLIP ViT-B/32 · 512 维</span>
-        </SettingRow>
+        <div className="pb-1 text-[11.5px] text-t2">
+          向量模型（本地下载 / 在线 API）在「模型与下载」页配置。
+        </div>
         <SettingRow title="文字搜图相似度" desc="最小相似度 / 归一化下界 / 上界">
           <div className="flex items-center gap-1.5">
             <NumberField value={s.textMin} onChange={(v) => update('textMin', v)} />
@@ -233,19 +150,6 @@ function AiTab({ s, update, toast }: TabProps) {
           </div>
         </SettingRow>
         <div className="flex gap-2 py-2">
-          <button
-            className={cn(btnGhostSm, 'gap-1.5')}
-            onClick={async () => {
-              if (!window.api?.rebuildImageVectors) return
-              const result = await window.api.rebuildImageVectors()
-              if (!result.started) toast(`重建失败：${result.error ?? '向量库不可用'}`)
-              else if (result.total === 0) toast('没有图片需要重建')
-              else toast(`已开始重建 ${result.total} 张图片的向量`)
-            }}
-          >
-            <RefreshCw size={13} />
-            重建图片向量
-          </button>
           <button
             className={cn(btnGhostSm, 'gap-1.5')}
             onClick={async () => {
@@ -300,17 +204,381 @@ function AiTab({ s, update, toast }: TabProps) {
         <SettingRow title="同一人距离阈值" desc="人脸特征欧氏距离，越小判定越严格">
           <NumberField value={s.faceSimThresh} onChange={(v) => update('faceSimThresh', v)} />
         </SettingRow>
-        <SettingRow title="模型状态" desc="InsightFace SCRFD + ArcFace（ONNX）">
+        <SettingRow
+          title="模型状态"
+          desc="face-api（SSD MobileNet + FaceNet 128 维），随应用内置"
+        >
           <div className="flex items-center gap-2">
-            <StatusDot tone="warn" />
-            <span className="text-[12px] text-t2">未下载</span>
+            <StatusDot tone="ok" />
+            <span className="text-[12px] text-t2">已内置 · CPU 运行</span>
+          </div>
+        </SettingRow>
+      </Section>
+    </>
+  )
+}
+
+/* ----------------------------- 模型与下载 ----------------------------- */
+
+const DEVICE_OPTIONS: { value: AppSettings['modelDevice']; label: string }[] = [
+  { value: 'auto', label: '自动' },
+  { value: 'cpu', label: 'CPU' },
+  { value: 'gpu', label: 'GPU' }
+]
+
+const SOURCE_OPTIONS: { value: 'local' | 'online'; label: string }[] = [
+  { value: 'local', label: '本地模型' },
+  { value: 'online', label: '在线 API' }
+]
+
+function ModelsTab({ s, update, toast }: TabProps) {
+  const hasApiKey = useSettings((state) => state.hasApiKey)
+  const [apiStatus, setApiStatus] = useState<'idle' | 'testing' | 'ok' | 'error'>('idle')
+  const [apiMessage, setApiMessage] = useState('')
+  const [gpu, setGpu] = useState<{ names: string[]; nvidia: boolean } | null>(null)
+  const [statuses, setStatuses] = useState<ModelStatus[]>([])
+  const [progress, setProgress] = useState<ModelDownloadProgress | null>(null)
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
+  const [rebuilding, setRebuilding] = useState(false)
+
+  const testApi = async () => {
+    setApiStatus('testing')
+    setApiMessage('')
+    try {
+      if (!window.api?.testLlm) throw new Error('仅桌面环境可用')
+      const result = await window.api.testLlm(s.baseUrl, s.apiKey, !s.apiKey && hasApiKey)
+      setApiStatus(result.ok ? 'ok' : 'error')
+      setApiMessage(result.message)
+    } catch (error) {
+      setApiStatus('error')
+      setApiMessage(`测试失败：${(error as Error).message}`)
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false
+    window.api
+      .getGpuInfo()
+      .then((info) => {
+        if (!cancelled) setGpu(info)
+      })
+      .catch(() => undefined)
+    window.api
+      .modelsStatus()
+      .then((list) => {
+        if (!cancelled) setStatuses(list)
+      })
+      .catch(() => undefined)
+    const off = window.api.onModelProgress((item) => setProgress(item))
+    return () => {
+      cancelled = true
+      off()
+    }
+  }, [])
+
+  const device: 'cpu' | 'gpu' =
+    s.modelDevice === 'auto' ? (gpu?.nvidia ? 'gpu' : 'cpu') : s.modelDevice
+
+  const statusOf = (id: string) => statuses.find((item) => item.id === id)
+  const isReady = (id: string) => {
+    const status = statusOf(id)
+    return status ? (device === 'gpu' ? status.downloadedGpu : status.downloadedCpu) : false
+  }
+
+  const download = async (id: string) => {
+    setDownloadingId(id)
+    setProgress(null)
+    try {
+      const result = await window.api.downloadModel(id, device)
+      if (result.ok) {
+        toast('模型下载完成')
+        setStatuses(await window.api.modelsStatus())
+      } else {
+        toast(`下载失败：${result.error ?? '未知错误'}`)
+      }
+    } finally {
+      setDownloadingId(null)
+      setProgress(null)
+    }
+  }
+
+  const rebuild = async () => {
+    setRebuilding(true)
+    try {
+      const result = await window.api.rebuildVectors()
+      if (!result.started) toast(`重建失败：${result.error ?? '向量库不可用'}`)
+      else if (result.total === 0) toast('向量索引已重建（当前没有图片）')
+      else toast(`已开始重建 ${result.total} 个向量`)
+    } finally {
+      setRebuilding(false)
+    }
+  }
+
+  const MODEL_KEY = {
+    text: 'textEmbedModelId',
+    image: 'imageEmbedModelId',
+    vision: 'captionLocalModelId'
+  } as const
+
+  const renderLocal = (role: 'text' | 'image' | 'vision') => {
+    const models = modelsForRole(role)
+    const selectedId = s[MODEL_KEY[role]]
+    const model = models.find((item) => item.id === selectedId) ?? models[0]
+    const ready = isReady(model.id)
+    const busy = downloadingId === model.id
+
+    return (
+      <>
+        <SettingRow
+          title="模型"
+          desc={model.dim > 0 ? `${model.summary} · ${model.dim} 维` : model.summary}
+          align="start"
+        >
+          <select
+            value={model.id}
+            onChange={(event) => update(MODEL_KEY[role], event.target.value)}
+            className="h-9 w-[250px] rounded-lg border border-line bg-card px-3 text-[12.5px] text-t1 outline-none focus:border-accent/60"
+          >
+            {models.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+                {(statusOf(item.id)?.[device === 'gpu' ? 'downloadedGpu' : 'downloadedCpu']
+                  ? '（已下载）'
+                  : '')}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        <div className="flex flex-wrap items-center gap-2.5 py-1.5">
+          <StatusDot tone={ready ? 'ok' : 'warn'} />
+          <span className="text-[11.5px] text-t2">
+            {ready
+              ? `${device.toUpperCase()} 版已就绪 · ${model.sizeHint}`
+              : `${device.toUpperCase()} 版未下载 · ${model.sizeHint}`}
+          </span>
+          {!ready && (
             <button
               className={btnGhostSm}
-              onClick={() => toast('模型下载将在人脸阶段接入')}
+              disabled={busy}
+              onClick={() => void download(model.id)}
             >
-              下载
+              {busy ? '下载中…' : '从 ModelScope 下载'}
+            </button>
+          )}
+        </div>
+        {busy && progress && progress.modelId === model.id && !progress.done && (
+          <div className="pb-1 text-[11px] text-t2">
+            正在下载 {progress.file}（{progress.index}/{progress.total}）
+          </div>
+        )}
+      </>
+    )
+  }
+
+  const renderOnline = (role: 'text' | 'image') => (
+    <>
+      <SettingRow title="模型名" desc="OpenAI 兼容 /embeddings 模型名" align="start">
+        <input
+          value={
+            role === 'text' ? s.textEmbedOnlineModel : s.imageEmbedOnlineModel
+          }
+          onChange={(event) =>
+            update(
+              role === 'text' ? 'textEmbedOnlineModel' : 'imageEmbedOnlineModel',
+              event.target.value
+            )
+          }
+          className={cn(inputClass, 'w-[250px]')}
+        />
+      </SettingRow>
+      <SettingRow title="向量维度" desc="需与在线模型输出一致，否则需要重建索引">
+        <NumberField
+          step={1}
+          value={
+            role === 'text' ? s.textEmbedOnlineDim : s.imageEmbedOnlineDim
+          }
+          onChange={(value) =>
+            update(
+              role === 'text' ? 'textEmbedOnlineDim' : 'imageEmbedOnlineDim',
+              value
+            )
+          }
+        />
+      </SettingRow>
+      <div className="pb-1 text-[11px] leading-relaxed text-t2">
+        使用本页「模型服务（在线）」配置的服务地址与 API Key；图片向量以 data
+        URL 传给 /embeddings。
+      </div>
+    </>
+  )
+
+  return (
+    <>
+      <Section title="模型服务（在线）">
+        <SettingRow
+          title="服务地址"
+          desc="OpenAI 兼容 Base URL，例如 https://api.deepseek.com/v1"
+          align="start"
+        >
+          <TextField value={s.baseUrl} onChange={(v) => update('baseUrl', v)} />
+        </SettingRow>
+        <SettingRow
+          title="API Key"
+          desc="使用系统安全存储加密，仅保存在本机"
+          align="start"
+        >
+          <SecretInput
+            value={s.apiKey}
+            onChange={(v) => update('apiKey', v)}
+            placeholder={hasApiKey ? '已保存 · 留空则不修改' : 'sk-...'}
+          />
+        </SettingRow>
+        <SettingRow title="视觉模型" desc="在线图像描述使用的模型">
+          <TextField value={s.visionModel} onChange={(v) => update('visionModel', v)} />
+        </SettingRow>
+
+        <div className="py-2.5">
+          <div className="text-[13px] text-t1">描述 Prompt</div>
+          <div className="mt-0.5 text-[11.5px] text-t2">
+            要求模型用一句话描述图片内容（本地 / 在线通用）
+          </div>
+          <textarea
+            value={s.captionPrompt}
+            onChange={(event) => update('captionPrompt', event.target.value)}
+            className={cn(inputClass, 'mt-2 h-[78px] w-full resize-none py-2 leading-relaxed')}
+          />
+        </div>
+
+        <SettingRow title="连接状态" desc="检测地址与密钥是否可用">
+          <div className="flex items-center gap-2.5">
+            <StatusDot
+              tone={
+                apiStatus === 'ok'
+                  ? 'ok'
+                  : apiStatus === 'error'
+                    ? 'error'
+                    : apiStatus === 'testing'
+                      ? 'warn'
+                      : 'idle'
+              }
+            />
+            <span className="max-w-[130px] truncate text-[12px] text-t2">
+              {apiStatus === 'testing'
+                ? '测试中…'
+                : apiStatus === 'ok'
+                  ? '已连接'
+                  : apiStatus === 'error'
+                    ? '连接失败'
+                    : '未测试'}
+            </span>
+            <button
+              onClick={testApi}
+              disabled={apiStatus === 'testing'}
+              className={btnGhostSm}
+            >
+              测试连接
             </button>
           </div>
+        </SettingRow>
+        {apiMessage && apiStatus !== 'idle' && (
+          <div
+            className={cn(
+              'pb-2 text-[11.5px] leading-relaxed',
+              apiStatus === 'ok' ? 'text-emerald-400' : 'text-[#F87171]'
+            )}
+          >
+            {apiMessage}
+          </div>
+        )}
+        <div className="pb-1 text-[11px] leading-relaxed text-t2">
+          在线描述模型与「在线 API」向量模型共用此地址和 Key；也可指向本机
+          Ollama / vLLM 等服务。本地模型不依赖此配置。
+        </div>
+      </Section>
+
+      <Section title="运行设备">
+        <SettingRow
+          title="计算设备"
+          desc={
+            gpu
+              ? `检测到：${gpu.names.join(' / ') || '无独立显卡'}`
+              : '正在检测显卡…'
+          }
+        >
+          <Segmented
+            value={s.modelDevice}
+            options={DEVICE_OPTIONS}
+            onChange={(value) => update('modelDevice', value)}
+          />
+        </SettingRow>
+        <div className="pb-1 text-[11px] leading-relaxed text-t2">
+          自动模式：检测到 NVIDIA 显卡时默认使用 GPU（fp16）版本，否则使用
+          CPU（q8）版本。当前：{device.toUpperCase()}。GPU 推理需要
+          onnxruntime 的 CUDA / DirectML 支持，不可用时自动回退 CPU。
+        </div>
+      </Section>
+
+      <Section title="文本向量模型">
+        <SettingRow title="来源" desc="本地下载或在线 OpenAI 兼容向量接口">
+          <Segmented
+            value={s.textEmbedSource}
+            options={SOURCE_OPTIONS}
+            onChange={(value) => update('textEmbedSource', value)}
+          />
+        </SettingRow>
+        {s.textEmbedSource === 'local'
+          ? renderLocal('text')
+          : renderOnline('text')}
+      </Section>
+
+      <Section title="图片向量模型">
+        <SettingRow title="来源" desc="以图搜图使用的向量模型">
+          <Segmented
+            value={s.imageEmbedSource}
+            options={SOURCE_OPTIONS}
+            onChange={(value) => update('imageEmbedSource', value)}
+          />
+        </SettingRow>
+        {s.imageEmbedSource === 'local'
+          ? renderLocal('image')
+          : renderOnline('image')}
+      </Section>
+
+      <Section title="图像描述模型">
+        <SettingRow title="来源" desc="在线视觉 API，或本地下载的视觉语言模型">
+          <Segmented
+            value={s.captionSource}
+            options={SOURCE_OPTIONS}
+            onChange={(value) => update('captionSource', value)}
+          />
+        </SettingRow>
+        {s.captionSource === 'local' ? (
+          <>
+            {renderLocal('vision')}
+            <div className="pb-1 text-[11px] leading-relaxed text-t2">
+              本地视觉模型推理较慢且占用内存：SmolVLM 速度快但中文能力有限，
+              Qwen2-VL 中文效果更好但体积约 4.5GB。
+            </div>
+          </>
+        ) : (
+          <div className="pb-1 text-[11px] leading-relaxed text-t2">
+            使用本页「模型服务（在线）」配置的服务地址、API Key 与视觉模型名。
+          </div>
+        )}
+      </Section>
+
+      <Section title="索引">
+        <SettingRow
+          title="应用模型变更"
+          desc="切换模型或向量维度后，必须重建 LanceDB 向量索引"
+        >
+          <button
+            className={btnGhostSm}
+            disabled={rebuilding}
+            onClick={() => void rebuild()}
+          >
+            {rebuilding ? '重建中…' : '重建向量索引'}
+          </button>
         </SettingRow>
       </Section>
     </>
@@ -511,7 +779,7 @@ export function SettingsPanel() {
         </button>
       </div>
 
-      <div className="flex shrink-0 gap-5 border-b border-line px-6">
+      <div className="flex shrink-0 gap-4 border-b border-line px-6">
         {TABS.map((item) => (
           <button
             key={item.key}
@@ -532,6 +800,7 @@ export function SettingsPanel() {
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {tab === 'general' && <GeneralTab s={settings} update={update} toast={showToast} />}
         {tab === 'ai' && <AiTab s={settings} update={update} toast={showToast} />}
+        {tab === 'models' && <ModelsTab s={settings} update={update} toast={showToast} />}
         {tab === 'import' && <ImportTab s={settings} update={update} toast={showToast} />}
         {tab === 'privacy' && <PrivacyTab s={settings} update={update} toast={showToast} />}
         {tab === 'shortcuts' && <ShortcutsTab />}

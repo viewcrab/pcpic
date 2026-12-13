@@ -11,12 +11,15 @@ import { appendFileSync, promises as fs, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
+  detectGpuInfo,
+  effectiveDevice,
   getApiKey,
   getPayload,
   loadSettings,
   resetSettings,
   saveSettings
 } from './settings'
+import { downloadModel, listModelStatus } from './models/manager'
 import {
   deleteImage,
   getCounts,
@@ -36,6 +39,7 @@ import {
 } from './face/persons'
 import type { EnrollPersonInput } from '../shared/persons'
 import {
+  rebuildAllVectors,
   rebuildImageVectors,
   startVectorIndexPending,
   waitForVectorIndex
@@ -103,7 +107,30 @@ ipcMain.handle('ai:caption-pending', () => startCaptionPending())
 
 ipcMain.handle('vectors:index-pending', () => startVectorIndexPending())
 ipcMain.handle('vectors:rebuild-images', () => rebuildImageVectors())
+ipcMain.handle('vectors:rebuild-all', () => rebuildAllVectors())
 ipcMain.handle('vectors:stats', () => vectorDbStats())
+
+ipcMain.handle('system:gpu', () => {
+  const info = detectGpuInfo()
+  return { ...info, device: effectiveDevice() }
+})
+
+ipcMain.handle('models:status', () => listModelStatus())
+ipcMain.handle(
+  'models:download',
+  async (_event, id: string, device: 'cpu' | 'gpu') => {
+    try {
+      await downloadModel(id, device, (progress) => {
+        for (const window of BrowserWindow.getAllWindows()) {
+          window.webContents.send('models:progress', progress)
+        }
+      })
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, error: (error as Error).message }
+    }
+  }
+)
 
 ipcMain.handle('persons:list', () => listPersons())
 ipcMain.handle('persons:enroll', (_event, input: EnrollPersonInput) =>

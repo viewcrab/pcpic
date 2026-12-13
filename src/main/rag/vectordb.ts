@@ -6,10 +6,16 @@ import {
   type Table
 } from '@lancedb/lancedb'
 import { Schema, Field, FixedSizeList, Float32, Utf8 } from 'apache-arrow'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { getPayload } from '../settings'
-import { IMAGE_DIM, TEXT_DIM } from './embeddings'
+import { getImageDim, getTextDim } from './embeddings'
 
 /**
  * LanceDB 嵌入式向量库（无需服务/Docker）。
@@ -47,13 +53,13 @@ function metaFile(): string {
   return join(vectorDbPath(), 'picvault-dims.json')
 }
 
-function assertDimensions(): void {
+function assertDimensions(textDim: number, imageDim: number): void {
   if (!existsSync(metaFile())) return
   try {
     const meta = JSON.parse(readFileSync(metaFile(), 'utf8')) as DimMeta
-    if (meta.textDim !== TEXT_DIM || meta.imageDim !== IMAGE_DIM) {
+    if (meta.textDim !== textDim || meta.imageDim !== imageDim) {
       throw new Error(
-        `向量库维度为文本 ${meta.textDim} / 图片 ${meta.imageDim}，与当前模型（${TEXT_DIM}/${IMAGE_DIM}）不一致；请在设置中重建索引`
+        `向量库维度为文本 ${meta.textDim} / 图片 ${meta.imageDim}，与当前模型（${textDim}/${imageDim}）不一致；请在 设置 → 模型与下载 中重建向量索引`
       )
     }
   } catch (error) {
@@ -62,10 +68,10 @@ function assertDimensions(): void {
   }
 }
 
-function writeDimensions(): void {
+function writeDimensions(textDim: number, imageDim: number): void {
   writeFileSync(
     metaFile(),
-    JSON.stringify({ textDim: TEXT_DIM, imageDim: IMAGE_DIM }, null, 2)
+    JSON.stringify({ textDim, imageDim }, null, 2)
   )
 }
 
@@ -79,16 +85,33 @@ function schemaFor(dim: number, withCaption: boolean): Schema {
 }
 
 export async function ensureTables(): Promise<void> {
-  assertDimensions()
+  const textDim = getTextDim()
+  const imageDim = getImageDim()
+  assertDimensions(textDim, imageDim)
+
   const db = await getConnection()
   const names = await db.tableNames()
   if (!names.includes(TEXT_TABLE)) {
-    await db.createEmptyTable(TEXT_TABLE, schemaFor(TEXT_DIM, true))
+    await db.createEmptyTable(TEXT_TABLE, schemaFor(textDim, true))
   }
   if (!names.includes(IMAGE_TABLE)) {
-    await db.createEmptyTable(IMAGE_TABLE, schemaFor(IMAGE_DIM, false))
+    await db.createEmptyTable(IMAGE_TABLE, schemaFor(imageDim, false))
   }
-  writeDimensions()
+  writeDimensions(textDim, imageDim)
+}
+
+/** 删除两张向量表（切换模型/维度后重建用） */
+export async function resetTables(): Promise<void> {
+  const db = await getConnection()
+  const names = await db.tableNames()
+  for (const name of [TEXT_TABLE, IMAGE_TABLE]) {
+    if (names.includes(name)) await db.dropTable(name)
+  }
+  try {
+    unlinkSync(metaFile())
+  } catch {
+    /* ignore */
+  }
 }
 
 async function openTable(name: string): Promise<Table> {

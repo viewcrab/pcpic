@@ -6,6 +6,7 @@ import type {
   ImportProgress,
   VectorProgress
 } from '../shared/library'
+import type { ModelDownloadProgress } from '../shared/models'
 
 const api: PicVaultApi = {
   platform: process.platform,
@@ -58,7 +59,20 @@ const api: PicVaultApi = {
 
   listPersons: () => ipcRenderer.invoke('persons:list'),
   enrollPerson: (input) => ipcRenderer.invoke('persons:enroll', input),
-  deletePerson: (id) => ipcRenderer.invoke('persons:delete', id)
+  deletePerson: (id) => ipcRenderer.invoke('persons:delete', id),
+
+  getGpuInfo: () => ipcRenderer.invoke('system:gpu'),
+  modelsStatus: () => ipcRenderer.invoke('models:status'),
+  downloadModel: (id, device) => ipcRenderer.invoke('models:download', id, device),
+  onModelProgress: (callback) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      progress: ModelDownloadProgress
+    ) => callback(progress)
+    ipcRenderer.on('models:progress', listener)
+    return () => ipcRenderer.removeListener('models:progress', listener)
+  },
+  rebuildVectors: () => ipcRenderer.invoke('vectors:rebuild-all')
 }
 
 contextBridge.exposeInMainWorld('api', api)

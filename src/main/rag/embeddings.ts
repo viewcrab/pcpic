@@ -1,68 +1,162 @@
 import { app } from 'electron'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { env, pipeline, RawImage } from '@huggingface/transformers'
+import OpenAI from 'openai'
+import sharp from 'sharp'
+import { effectiveDevice, getApiKey, getPayload } from '../settings'
+import { getCatalogModel, type ModelRole } from '../../shared/models'
+import { isModelDownloaded, localModelsRoot } from '../models/manager'
 
 /**
- * 向量模型（对应 ai-agent/app/services/rag/embeddings.py）
- * - 文本：paraphrase-multilingual-MiniLM-L12-v2（384 维，与参考实现一致）
- * - 图片：CLIP ViT-B/32（512 维，以图搜图）
- * 模型通过 hf-mirror 下载到 userData/models，之后可完全离线。
+ * 向量模型：支持「本地下载（ModelScope）」与「在线 API」两种来源。
+ * - 本地：transformers.js 加载 userData/models/local/<id>，CPU 用 q8，GPU 用 fp16
+ * - 在线：OpenAI 兼容 /embeddings 接口（地址与 Key 复用 AI 与模型设置）
  */
 
-export const TEXT_MODEL = 'Xenova/paraphrase-multilingual-MiniLM-L12-v2'
-export const IMAGE_MODEL = 'Xenova/clip-vit-base-patch32'
-export const TEXT_DIM = 384
-export const IMAGE_DIM = 512
-
-env.remoteHost = process.env['RAG_HF_ENDPOINT'] || 'https://hf-mirror.com'
-env.cacheDir = join(app.getPath('userData'), 'models')
 env.allowLocalModels = true
-env.allowRemoteModels = true
+env.allowRemoteModels = false
+env.localModelPath = localModelsRoot() + sep
+env.cacheDir = join(app.getPath('userData'), 'models')
 
 type AnyPipeline = (input: unknown, options?: Record<string, unknown>) => Promise<any>
 
-let textPipeline: Promise<AnyPipeline> | null = null
-let imagePipeline: Promise<AnyPipeline> | null = null
+const pipelineCache = new Map<string, Promise<AnyPipeline>>()
 
-function loadTextPipeline(): Promise<AnyPipeline> {
-  if (!textPipeline) {
-    console.info('[rag] 正在加载文本向量模型', TEXT_MODEL)
-    textPipeline = pipeline('feature-extraction', TEXT_MODEL, {
-      dtype: 'q8'
-    } as never) as unknown as Promise<AnyPipeline>
+async function getLocalPipeline(
+  role: ModelRole,
+  id: string
+): Promise<AnyPipeline> {
+  const device = effectiveDevice()
+  const cacheKey = `${role}:${id}:${device}`
+  const cached = pipelineCache.get(cacheKey)
+  if (cached) return cached
+
+  const model = getCatalogModel(id)
+  if (!isModelDownloaded(id, device)) {
+    throw new Error(
+      `本地模型「${model.label}」尚未下载 ${device.toUpperCase()} 版本，请到 设置 → 模型与下载 下载`
+    )
   }
-  return textPipeline
-}
 
-function loadImagePipeline(): Promise<AnyPipeline> {
-  if (!imagePipeline) {
-    console.info('[rag] 正在加载图片向量模型', IMAGE_MODEL)
-    imagePipeline = pipeline('image-feature-extraction', IMAGE_MODEL, {
-      dtype: 'q8'
-    } as never) as unknown as Promise<AnyPipeline>
+  const task = role === 'text' ? 'feature-extraction' : 'image-feature-extraction'
+  const dtype = device === 'gpu' ? 'fp16' : 'q8'
+  const attempts =
+    device === 'gpu'
+      ? process.platform === 'win32'
+        ? ['dml', 'cuda', 'cpu']
+        : ['cuda', 'dml', 'cpu']
+      : ['cpu']
+
+  const loading = (async () => {
+    let lastError: unknown = null
+    for (const attempt of attempts) {
+      try {
+        const pipe = (await pipeline(task as never, id, {
+          dtype,
+          device: attempt
+        } as never)) as unknown as AnyPipeline
+        if (device === 'gpu' && attempt === 'cpu') {
+          console.warn('[rag] GPU 推理不可用，已回退 CPU')
+        }
+        return pipe
+      } catch (error) {
+        lastError = error
+      }
+    }
+    throw lastError ?? new Error(`模型 ${model.label} 加载失败`)
+  })()
+
+  pipelineCache.set(cacheKey, loading)
+  try {
+    return await loading
+  } catch (error) {
+    pipelineCache.delete(cacheKey)
+    throw error
   }
-  return imagePipeline
 }
 
-function toVector(output: { data: Float32Array | number[] }): number[] {
-  return Array.from(output.data)
-}
-
-/** 文本 → 归一化向量（查询与描述共用同一空间） */
-export async function encodeText(text: string): Promise<number[]> {
-  const pipe = await loadTextPipeline()
-  const output = await pipe(text, { pooling: 'mean', normalize: true })
-  return toVector(output)
-}
-
-/** 图片 → 归一化向量（CLIP vision tower） */
-export async function encodeImage(raw: Buffer): Promise<number[]> {
-  const pipe = await loadImagePipeline()
-  const image = await RawImage.read(new Blob([new Uint8Array(raw)]))
-  const output = await pipe(image)
-  const vector = toVector(output)
+function normalize(vector: number[]): number[] {
   let norm = 0
   for (const value of vector) norm += value * value
   norm = Math.sqrt(norm) || 1
   return vector.map((value) => value / norm)
+}
+
+async function encodeTextOnline(text: string): Promise<number[]> {
+  const settings = getPayload().settings
+  const key = await getApiKey()
+  if (!key) throw new Error('在线向量接口未配置 API Key（设置 → AI 与模型）')
+  const client = new OpenAI({
+    apiKey: key,
+    baseURL: settings.baseUrl,
+    timeout: 30_000,
+    maxRetries: 0
+  })
+  const response = await client.embeddings.create({
+    model: settings.textEmbedOnlineModel,
+    input: text
+  })
+  return normalize(response.data[0].embedding)
+}
+
+async function encodeImageOnline(raw: Buffer): Promise<number[]> {
+  const settings = getPayload().settings
+  const key = await getApiKey()
+  if (!key) throw new Error('在线向量接口未配置 API Key（设置 → AI 与模型）')
+
+  const prepared = await sharp(raw)
+    .rotate()
+    .resize({ width: 512, height: 512, fit: 'inside', withoutEnlargement: true })
+    .jpeg({ quality: 85 })
+    .toBuffer()
+  const dataUrl = `data:image/jpeg;base64,${prepared.toString('base64')}`
+
+  const client = new OpenAI({
+    apiKey: key,
+    baseURL: settings.baseUrl,
+    timeout: 30_000,
+    maxRetries: 0
+  })
+  const response = await client.embeddings.create({
+    model: settings.imageEmbedOnlineModel,
+    input: [dataUrl]
+  })
+  return normalize(response.data[0].embedding)
+}
+
+/** 文本 → 归一化向量（查询与描述共用同一空间） */
+export async function encodeText(text: string): Promise<number[]> {
+  const settings = getPayload().settings
+  if (settings.textEmbedSource === 'online') return encodeTextOnline(text)
+
+  const pipe = await getLocalPipeline('text', settings.textEmbedModelId)
+  const output = await pipe(text, { pooling: 'mean', normalize: true })
+  return Array.from(output.data as Float32Array)
+}
+
+/** 图片 → 归一化向量（CLIP vision tower 或在线接口） */
+export async function encodeImage(raw: Buffer): Promise<number[]> {
+  const settings = getPayload().settings
+  if (settings.imageEmbedSource === 'online') return encodeImageOnline(raw)
+
+  const pipe = await getLocalPipeline('image', settings.imageEmbedModelId)
+  const image = await RawImage.read(new Blob([new Uint8Array(raw)]))
+  const output = await pipe(image)
+  return normalize(Array.from(output.data as Float32Array))
+}
+
+/** 当前文本向量维度（换模型后需要重建索引） */
+export function getTextDim(): number {
+  const settings = getPayload().settings
+  return settings.textEmbedSource === 'local'
+    ? getCatalogModel(settings.textEmbedModelId).dim
+    : settings.textEmbedOnlineDim
+}
+
+/** 当前图片向量维度 */
+export function getImageDim(): number {
+  const settings = getPayload().settings
+  return settings.imageEmbedSource === 'local'
+    ? getCatalogModel(settings.imageEmbedModelId).dim
+    : settings.imageEmbedOnlineDim
 }

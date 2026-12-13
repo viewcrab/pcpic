@@ -2,13 +2,18 @@ import OpenAI from 'openai'
 import sharp from 'sharp'
 import { promises as fs } from 'node:fs'
 import { getApiKey, getPayload } from '../settings'
+import { describeImageLocal } from './localVlm'
 
-/** 调用 OpenAI 兼容的视觉模型，生成一句话中文描述（参考 ai-agent/rag/captions.py）。 */
+/** 生成一句话中文描述：在线 OpenAI 兼容视觉模型，或本地下载的视觉语言模型。 */
 export async function describeImage(filePath: string, _mime: string): Promise<string> {
+  const settings = getPayload().settings
+
+  if (settings.captionSource === 'local') {
+    return describeImageLocal(filePath, settings.captionPrompt)
+  }
+
   const key = await getApiKey()
   if (!key) throw new Error('未配置 API Key')
-
-  const settings = getPayload().settings
 
   // 压缩到 1280px 再上传：降低带宽与 token 消耗，中文描述质量足够
   const raw = await fs.readFile(filePath)

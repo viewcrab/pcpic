@@ -5,6 +5,7 @@ export type SortKey = 'date' | 'name' | 'size' | 'similar'
 export type SettingsTab =
   | 'general'
   | 'ai'
+  | 'models'
   | 'import'
   | 'privacy'
   | 'shortcuts'

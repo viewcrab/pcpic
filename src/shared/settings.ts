@@ -1,5 +1,16 @@
 export interface AppSettings {
   darkMode: boolean
+  modelDevice: 'auto' | 'cpu' | 'gpu'
+  textEmbedSource: 'local' | 'online'
+  textEmbedModelId: string
+  textEmbedOnlineModel: string
+  textEmbedOnlineDim: number
+  imageEmbedSource: 'local' | 'online'
+  imageEmbedModelId: string
+  imageEmbedOnlineModel: string
+  imageEmbedOnlineDim: number
+  captionSource: 'local' | 'online'
+  captionLocalModelId: string
   thumbQuality: 'low' | 'mid' | 'high'
   zoom: number
   cachePath: string
@@ -28,6 +39,17 @@ export interface AppSettings {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   darkMode: true,
+  modelDevice: 'auto',
+  textEmbedSource: 'local',
+  textEmbedModelId: 'text-minilm-multilingual',
+  textEmbedOnlineModel: 'text-embedding-3-small',
+  textEmbedOnlineDim: 1536,
+  imageEmbedSource: 'local',
+  imageEmbedModelId: 'image-clip-b32',
+  imageEmbedOnlineModel: 'clip-vit-base-patch32',
+  imageEmbedOnlineDim: 512,
+  captionSource: 'online',
+  captionLocalModelId: 'vlm-smolvlm-256m',
   thumbQuality: 'high',
   zoom: 100,
   cachePath: '',
