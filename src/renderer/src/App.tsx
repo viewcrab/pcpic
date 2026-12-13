@@ -9,6 +9,7 @@ import { Toast } from './components/Toast'
 import { useUi } from './store/ui'
 import { useSettings } from './store/settings'
 import { useLibrary } from './store/library'
+import { useMeta } from './store/meta'
 
 export default function App() {
   const settingsOpen = useUi((s) => s.settingsOpen)
@@ -35,6 +36,7 @@ export default function App() {
 
   useEffect(() => {
     useSettings.getState().load()
+    useMeta.getState().load()
     const unsubscribeImport = window.api?.onImportProgress?.((progress) => {
       useLibrary.getState().setProgress(progress)
     })

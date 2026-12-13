@@ -21,6 +21,19 @@ import {
   type SecretRole
 } from './settings'
 import { downloadModel, listModelStatus } from './models/manager'
+import { exportImages } from './export'
+import type { ExportFormat } from '../shared/export'
+import {
+  addTag,
+  assignAlbum,
+  createAlbum,
+  createTag,
+  deleteAlbum,
+  deleteTag,
+  listAlbums,
+  listTags,
+  renameAlbum
+} from './meta'
 import {
   deleteImage,
   getCounts,
@@ -38,6 +51,7 @@ import {
   getPersonAvatarPath,
   listPersons
 } from './face/persons'
+import { getFaceApi } from './face/engine'
 import type { EnrollPersonInput } from '../shared/persons'
 import {
   rebuildAllVectors,
@@ -52,6 +66,7 @@ import {
 } from './rag/search'
 import { SUPPORTED_EXTENSIONS, type DeleteMode } from '../shared/library'
 import { deleteVectors, vectorDbStats } from './rag/vectordb'
+import { encodeText } from './rag/embeddings'
 import type { AppSettings, ModelSecrets } from '../shared/settings'
 
 const baseDir = dirname(fileURLToPath(import.meta.url))
@@ -119,6 +134,32 @@ ipcMain.handle('system:gpu', () => {
 
 ipcMain.handle('models:status', () => listModelStatus())
 ipcMain.handle(
+  'dialog:pick-directory',
+  async (event, defaultPath?: string) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = {
+      title: '选择文件夹',
+      properties: ['openDirectory', 'createDirectory'],
+      defaultPath
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    return result.canceled || result.filePaths.length === 0
+      ? null
+      : result.filePaths[0]
+  }
+)
+ipcMain.handle(
+  'export:images',
+  (_event, format: ExportFormat, targetPath?: string) =>
+    exportImages(format, targetPath)
+)
+ipcMain.handle('system:open-path', async (_event, target: string) => {
+  if (!target) return false
+  return (await shell.openPath(target)) === ''
+})
+ipcMain.handle(
   'models:download',
   async (_event, id: string, device: 'cpu' | 'gpu') => {
     try {
@@ -132,6 +173,25 @@ ipcMain.handle(
       return { ok: false, error: (error as Error).message }
     }
   }
+)
+
+ipcMain.handle('meta:albums:list', () => listAlbums())
+ipcMain.handle('meta:albums:create', (_event, name: string) => createAlbum(name))
+ipcMain.handle('meta:albums:rename', (_event, id: string, name: string) =>
+  renameAlbum(id, name)
+)
+ipcMain.handle('meta:albums:delete', (_event, id: string) => deleteAlbum(id))
+ipcMain.handle(
+  'meta:albums:assign',
+  (_event, ids: string[], albumId: string | null) => assignAlbum(ids, albumId)
+)
+ipcMain.handle('meta:tags:list', () => listTags())
+ipcMain.handle('meta:tags:create', (_event, name: string, color: string) =>
+  createTag(name, color)
+)
+ipcMain.handle('meta:tags:delete', (_event, id: number) => deleteTag(id))
+ipcMain.handle('meta:tags:add', (_event, ids: string[], tagId: number) =>
+  addTag(ids, tagId)
 )
 
 ipcMain.handle('persons:list', () => listPersons())
@@ -322,6 +382,42 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   loadSettings()
   initImages()
+
+  // 打包自检：验证 asar 内的 face-api 模型 / WASM 后端可加载
+  if (process.env['PICVAULT_SELFCHECK']) {
+    const result: Record<string, unknown> = {
+      appPath: app.getAppPath(),
+      userData: app.getPath('userData')
+    }
+    try {
+      const api = await getFaceApi()
+      result.faceOk = true
+      result.faceBackend = String(api.tf?.getBackend?.() ?? '')
+    } catch (error) {
+      result.faceOk = false
+      result.faceError = (error as Error).message
+    }
+    try {
+      result.vectorDb = await vectorDbStats()
+    } catch (error) {
+      result.vectorDbError = (error as Error).message
+    }
+    try {
+      const vector = await encodeText('打包自检')
+      result.textVector = { ok: true, dim: vector.length }
+    } catch (error) {
+      result.textVectorError = (error as Error).message
+    }
+    const output = JSON.stringify(result)
+    try {
+      writeFileSync(join(app.getPath('userData'), 'selfcheck.json'), output)
+    } catch {
+      /* ignore */
+    }
+    console.log('[selfcheck]', output)
+    app.quit()
+    return
+  }
 
   // 诊断模式：验证加密 Key 能否异步解密（PICVAULT_TEST_KEY=1）
   if (process.env['PICVAULT_TEST_KEY']) {

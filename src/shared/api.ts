@@ -4,6 +4,8 @@ import type {
   ModelDownloadProgress,
   ModelStatus
 } from './models'
+import type { AlbumRecord, TagRecord } from './meta'
+import type { ExportFormat, ExportResult } from './export'
 import type {
   CaptionProgress,
   DeleteMode,
@@ -64,6 +66,23 @@ export interface PicVaultApi {
   listPersons: () => Promise<PersonRecord[]>
   enrollPerson: (input: EnrollPersonInput) => Promise<PersonRecord>
   deletePerson: (id: string) => Promise<boolean>
+
+  listAlbums: () => Promise<AlbumRecord[]>
+  createAlbum: (name: string) => Promise<AlbumRecord>
+  renameAlbum: (id: string, name: string) => Promise<AlbumRecord>
+  deleteAlbum: (id: string) => Promise<boolean>
+  assignAlbum: (ids: string[], albumId: string | null) => Promise<number>
+  listTags: () => Promise<TagRecord[]>
+  createTag: (name: string, color: string) => Promise<TagRecord>
+  deleteTag: (id: number) => Promise<boolean>
+  addTag: (ids: string[], tagId: number) => Promise<number>
+
+  pickDirectory: (defaultPath?: string) => Promise<string | null>
+  openPath: (target: string) => Promise<boolean>
+  exportImages: (
+    format: ExportFormat,
+    targetPath?: string
+  ) => Promise<ExportResult>
 
   getGpuInfo: () => Promise<{ names: string[]; nvidia: boolean; device: 'cpu' | 'gpu' }>
   modelsStatus: () => Promise<ModelStatus[]>

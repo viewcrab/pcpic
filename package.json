@@ -50,6 +50,14 @@
     "files": [
       "out/**/*"
     ],
+    "asarUnpack": [
+      "node_modules/@vladmandic/face-api/model/**",
+      "node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm",
+      "node_modules/onnxruntime-node/bin/**",
+      "node_modules/@lancedb/**",
+      "node_modules/@img/**"
+    ],
+    "npmRebuild": false,
     "win": {
       "target": "nsis"
     }

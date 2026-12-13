@@ -3,11 +3,13 @@ import {
   Check,
   ChevronDown,
   Columns3,
+  FolderInput,
   FolderOpen,
   Image as ImageIcon,
   LayoutGrid,
   List,
   Star,
+  Tags,
   Trash2,
   Upload
 } from 'lucide-react'
@@ -15,6 +17,10 @@ import type { DeleteMode, ImageItem } from '@shared/library'
 import { cn } from '@renderer/lib/cn'
 import { useLibrary } from '@renderer/store/library'
 import { useUi, type SortKey, type ViewMode } from '@renderer/store/ui'
+import {
+  AddToAlbumDialog,
+  TagImagesDialog
+} from '../library/OrganizeDialogs'
 
 const SORT_LABELS: Record<SortKey, string> = {
   date: '按日期排序',
@@ -362,6 +368,8 @@ export function Gallery() {
   const faceLibraryOpen = useUi((s) => s.faceLibraryOpen)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [albumDialogOpen, setAlbumDialogOpen] = useState(false)
+  const [tagDialogOpen, setTagDialogOpen] = useState(false)
 
   const runDelete = async (mode: DeleteMode) => {
     setDeleting(true)
@@ -435,6 +443,20 @@ export function Gallery() {
 
       <ImportProgressCard />
 
+      {albumDialogOpen && selected.length > 0 && (
+        <AddToAlbumDialog
+          ids={[...selected]}
+          onClose={() => setAlbumDialogOpen(false)}
+        />
+      )}
+
+      {tagDialogOpen && selected.length > 0 && (
+        <TagImagesDialog
+          ids={[...selected]}
+          onClose={() => setTagDialogOpen(false)}
+        />
+      )}
+
       {deleteDialogOpen && selected.length > 0 && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
@@ -503,6 +525,22 @@ export function Gallery() {
               className="text-[12px] text-t2 transition-colors hover:text-t1"
             >
               取消选择
+            </button>
+            <span className="h-3 w-px bg-line" />
+            <button
+              onClick={() => setAlbumDialogOpen(true)}
+              className="flex items-center gap-1 text-[12px] text-t1 transition-colors hover:text-accent"
+            >
+              <FolderInput size={12} />
+              移动到相册
+            </button>
+            <span className="h-3 w-px bg-line" />
+            <button
+              onClick={() => setTagDialogOpen(true)}
+              className="flex items-center gap-1 text-[12px] text-t1 transition-colors hover:text-accent"
+            >
+              <Tags size={12} />
+              添加标签
             </button>
             <span className="h-3 w-px bg-line" />
             <button

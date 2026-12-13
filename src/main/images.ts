@@ -53,7 +53,9 @@ export function imagesDir(): string {
 }
 
 export function thumbsDir(): string {
-  return join(app.getPath('userData'), 'thumbs')
+  // 缩略图缓存目录可在设置中更改；旧缩略图仍通过数据库中的绝对路径访问
+  const configured = getPayload().settings.cachePath
+  return configured ? join(configured, 'thumbs') : join(app.getPath('userData'), 'thumbs')
 }
 
 export function initImages(): void {
@@ -100,7 +102,11 @@ export function listImages(nav: string): LibraryPage {
   } else if (nav.startsWith('album:')) {
     where = 'WHERE album_id = ?'
     params.push(nav.slice('album:'.length))
-  } else if (nav.startsWith('tag:') || nav === 'persons') {
+  } else if (nav.startsWith('tag:')) {
+    const tagId = Number(nav.slice('tag:'.length))
+    where = 'WHERE id IN (SELECT image_id FROM image_tags WHERE tag_id = ?)'
+    params.push(tagId)
+  } else if (nav === 'persons') {
     where = 'WHERE 0 = 1'
   }
 
@@ -227,6 +233,9 @@ export async function importPaths(
   const thumbWidth =
     settings.thumbQuality === 'low' ? 320 : settings.thumbQuality === 'mid' ? 512 : 768
 
+  const libraryRoot = settings.importDir?.trim() || imagesDir()
+  await fs.mkdir(libraryRoot, { recursive: true }).catch(() => undefined)
+
   const candidates: string[] = []
   for (const target of paths) await collectFiles(target, candidates)
 
@@ -268,7 +277,7 @@ export async function importPaths(
         const metadata = await sharp(buffer).metadata()
         const width = metadata.width ?? 0
         const height = metadata.height ?? 0
-        const originalPath = join(imagesDir(), `${id}${ext}`)
+        const originalPath = join(libraryRoot, `${id}${ext}`)
         const thumbPath = join(thumbsDir(), `${id}.webp`)
 
         if (!existsSync(originalPath)) await fs.writeFile(originalPath, buffer)

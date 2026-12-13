@@ -61,6 +61,23 @@ const api: PicVaultApi = {
   enrollPerson: (input) => ipcRenderer.invoke('persons:enroll', input),
   deletePerson: (id) => ipcRenderer.invoke('persons:delete', id),
 
+  listAlbums: () => ipcRenderer.invoke('meta:albums:list'),
+  createAlbum: (name) => ipcRenderer.invoke('meta:albums:create', name),
+  renameAlbum: (id, name) => ipcRenderer.invoke('meta:albums:rename', id, name),
+  deleteAlbum: (id) => ipcRenderer.invoke('meta:albums:delete', id),
+  assignAlbum: (ids, albumId) =>
+    ipcRenderer.invoke('meta:albums:assign', ids, albumId),
+  listTags: () => ipcRenderer.invoke('meta:tags:list'),
+  createTag: (name, color) => ipcRenderer.invoke('meta:tags:create', name, color),
+  deleteTag: (id) => ipcRenderer.invoke('meta:tags:delete', id),
+  addTag: (ids, tagId) => ipcRenderer.invoke('meta:tags:add', ids, tagId),
+
+  pickDirectory: (defaultPath) =>
+    ipcRenderer.invoke('dialog:pick-directory', defaultPath),
+  openPath: (target) => ipcRenderer.invoke('system:open-path', target),
+  exportImages: (format, targetPath) =>
+    ipcRenderer.invoke('export:images', format, targetPath),
+
   getGpuInfo: () => ipcRenderer.invoke('system:gpu'),
   modelsStatus: () => ipcRenderer.invoke('models:status'),
   downloadModel: (id, device) => ipcRenderer.invoke('models:download', id, device),

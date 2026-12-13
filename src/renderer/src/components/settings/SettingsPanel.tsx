@@ -113,8 +113,17 @@ function GeneralTab({ s, update, toast }: TabProps) {
       </Section>
 
       <Section title="存储与缓存">
-        <SettingRow title="本地缓存路径" desc="系统临时文件的存储位置" align="start">
-          <PathRow value={s.cachePath} onAction={() => toast('目录选择将在存储阶段接入')} />
+        <SettingRow title="本地缓存路径" desc="缩略图缓存的存储位置（新生成的缩略图）" align="start">
+          <PathRow
+            value={s.cachePath}
+            onAction={async () => {
+              const dir = await window.api.pickDirectory(s.cachePath)
+              if (dir) {
+                update('cachePath', dir)
+                toast('缓存路径已更改')
+              }
+            }}
+          />
         </SettingRow>
         <SettingRow title="自动清理缩略图缓存" desc="在启动时删除过期的缓存文件">
           <Toggle checked={s.autoCleanCache} onChange={(v) => update('autoCleanCache', v)} />
@@ -177,7 +186,13 @@ function AiTab({ s, update, toast }: TabProps) {
           <PathRow
             value={s.vectorDbPath}
             actionLabel="更改路径"
-            onAction={() => toast('更换目录后需要在下方重建索引')}
+            onAction={async () => {
+              const dir = await window.api.pickDirectory(s.vectorDbPath)
+              if (dir) {
+                update('vectorDbPath', dir)
+                toast('向量库目录已更改，请重建向量索引')
+              }
+            }}
           />
         </SettingRow>
         <div className="flex gap-2 py-2">
@@ -634,8 +649,18 @@ function ImportTab({ s, update, toast }: TabProps) {
   return (
     <>
       <Section title="导入">
-        <SettingRow title="默认导入文件夹" desc="新图片导入时的默认保存位置" align="start">
-          <PathRow value={s.importDir} actionLabel="浏览" onAction={() => toast('目录选择将在导入阶段接入')} />
+        <SettingRow title="默认导入文件夹" desc="新导入图片的保存位置" align="start">
+          <PathRow
+            value={s.importDir}
+            actionLabel="浏览"
+            onAction={async () => {
+              const dir = await window.api.pickDirectory(s.importDir)
+              if (dir) {
+                update('importDir', dir)
+                toast('导入目录已更改')
+              }
+            }}
+          />
         </SettingRow>
         <SettingRow title="导入时自动生成备份" desc="在修改原图前创建副本">
           <Toggle checked={s.backupOnImport} onChange={(v) => update('backupOnImport', v)} />
@@ -660,10 +685,14 @@ function ImportTab({ s, update, toast }: TabProps) {
       </Section>
 
       <Section title="导出">
-        <SettingRow title="图片清单" desc="导出 CSV，包含描述、标签与拍摄时间">
+        <SettingRow title="图片清单" desc="导出 CSV，包含描述、标签、相册与时间">
           <button
             className={btnGhostSm}
-            onClick={() => toast('导出将在数据层接入后可用')}
+            onClick={async () => {
+              const result = await window.api.exportImages('csv')
+              if (result.error) toast(`导出失败：${result.error}`)
+              else if (!result.canceled) toast(`已导出 ${result.count} 张图片的清单`)
+            }}
           >
             导出 CSV
           </button>
@@ -671,7 +700,11 @@ function ImportTab({ s, update, toast }: TabProps) {
         <SettingRow title="元数据备份" desc="导出 JSON，用于迁移或恢复">
           <button
             className={btnGhostSm}
-            onClick={() => toast('导出将在数据层接入后可用')}
+            onClick={async () => {
+              const result = await window.api.exportImages('json')
+              if (result.error) toast(`导出失败：${result.error}`)
+              else if (!result.canceled) toast(`已导出 ${result.count} 张图片的元数据`)
+            }}
           >
             导出 JSON
           </button>
@@ -700,7 +733,7 @@ function PrivacyTab({ s, toast }: TabProps) {
         <SettingRow title="打开数据目录" desc="图片、缩略图与数据库所在位置">
           <button
             className={btnGhostSm}
-            onClick={() => toast('阶段 3 接入')}
+            onClick={() => void window.api.openPath(s.importDir)}
           >
             打开目录
           </button>
